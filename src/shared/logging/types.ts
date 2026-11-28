@@ -83,8 +83,9 @@ export interface CloudLoggingEntry {
   severity: LogSeverity;
   message: string;
   jsonPayload?: LogPayload;
-  'logging.googleapis.com/labels'?: {
-    service?: string; // K_SERVICE
-    revision?: string; // K_REVISION
-  };
+  'logging.googleapis.com/labels'?: CloudRunLabels;
 }
+
+export type CloudRunLabels =
+  | { service: string; revision: string }
+  | { job: string; execution: string };
