@@ -444,17 +444,22 @@ Deno.test('TicketRepository - findByStatusIn', async (t) => {
   });
 });
 
-function createClientRespondingWith(status: number) {
+function createClientRespondingWith(status: number, body: string | null) {
   return createClient('http://127.0.0.1:54321', 'test-key', {
     auth: { persistSession: false, autoRefreshToken: false },
-    global: { fetch: () => Promise.resolve(new Response(null, { status })) },
+    global: { fetch: () => Promise.resolve(new Response(body, { status })) },
   });
 }
 
-Deno.test('TicketRepository - findByStatusIn: Supabase がエラーもデータも返さない応答', async (t) => {
-  for (const status of [200, 404]) {
-    await t.step(`HTTP ${status} で本文が空なら DatabaseError を投げる`, async () => {
-      const repository = new TicketRepository(createClientRespondingWith(status));
+Deno.test('TicketRepository - findByStatusIn: Supabase が配列を返さない応答', async (t) => {
+  const cases = [
+    { name: 'HTTP 200 で本文が空', status: 200, body: null },
+    { name: 'HTTP 404 で本文が空', status: 404, body: null },
+    { name: 'HTTP 200 で本文が配列でない JSON', status: 200, body: '{}' },
+  ];
+  for (const { name, status, body } of cases) {
+    await t.step(`${name}なら DatabaseError を投げる`, async () => {
+      const repository = new TicketRepository(createClientRespondingWith(status, body));
 
       const error = await assertRejects(
         () => repository.findByStatusIn(['on_sale']),
