@@ -27,15 +27,15 @@ GitHub Secrets は、CI/CD で必要な機密情報を暗号化して保存し�
 
 値の例のうち大文字の部分（`PROJECT_ID`・`PROJECT_NUMBER`・`POOL_ID`・`PROVIDER_ID`・`*_SA_NAME`・`OWNER/REPO`・`REPOSITORY_ID` など）は、環境ごとの値に置き換えて読んでください。
 
-| シークレット名    | 説明                                    | 使用するワークフロー                 | 値の例                                                                                         |
-| ----------------- | --------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| `GC_PROJECT_ID`   | GCP プロジェクト ID                     | `deploy.yml`、`deploy-scheduler.yml` | `PROJECT_ID`                                                                                   |
-| `GC_REGION`       | GCP リージョン                          | `deploy.yml`、`deploy-scheduler.yml` | `asia-northeast1`                                                                              |
-| `WIF_PROVIDER`    | Workload Identity Federation プロバイダ | `deploy.yml`、`deploy-scheduler.yml` | `projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL_ID/providers/PROVIDER_ID` |
-| `GC_SA_CICD`      | CI/CD 用サービスアカウントのメール      | `deploy.yml`、`deploy-scheduler.yml` | `CICD_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                              |
-| `GC_SA_CLOUD_RUN` | Cloud Run サービスのサービスアカウント  | `deploy.yml`                         | `RUN_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                               |
-| `GC_SA_SCHEDULER` | Cloud Scheduler のサービスアカウント    | `deploy-scheduler.yml`               | `SCHEDULER_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                         |
-| `CLOUD_RUN_URL`   | Cloud Run サービスの URL                | `deploy-scheduler.yml`               | `https://urawa-support-hub-HASH-REGION_CODE.a.run.app`                                         |
+| シークレット名    | 説明                                           | 使用するワークフロー                 | 値の例                                                                                         |
+| ----------------- | ---------------------------------------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| `GC_PROJECT_ID`   | GCP プロジェクト ID                            | `deploy.yml`、`deploy-scheduler.yml` | `PROJECT_ID`                                                                                   |
+| `GC_REGION`       | GCP リージョン                                 | `deploy.yml`、`deploy-scheduler.yml` | `asia-northeast1`                                                                              |
+| `WIF_PROVIDER`    | Workload Identity Federation プロバイダ        | `deploy.yml`、`deploy-scheduler.yml` | `projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL_ID/providers/PROVIDER_ID` |
+| `GC_SA_CICD`      | CI/CD 用サービスアカウントのメール             | `deploy.yml`、`deploy-scheduler.yml` | `CICD_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                              |
+| `GC_SA_CLOUD_RUN` | Cloud Run サービスとジョブのサービスアカウント | `deploy.yml`                         | `RUN_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                               |
+| `GC_SA_SCHEDULER` | Cloud Scheduler のサービスアカウント           | `deploy-scheduler.yml`               | `SCHEDULER_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                         |
+| `CLOUD_RUN_URL`   | Cloud Run サービスの URL                       | `deploy-scheduler.yml`               | `https://urawa-support-hub-HASH-REGION_CODE.a.run.app`                                         |
 
 ## セットアップ手順
 
@@ -146,7 +146,8 @@ Supabase CLI でローカル Supabase を起動し、フォーマット確認 �
 2. **Docker ビルド**: Playwright 依存関係を含むイメージをビルド
 3. **レジストリ push**: `GC_REGION-docker.pkg.dev/GC_PROJECT_ID/urawa-support-hub/app` に push
 4. **Cloud Run デプロイ**: サービス `urawa-support-hub` をデプロイ（メモリ 2Gi、タイムアウト 300 秒、同時実行数 1、インスタンス 0〜1、Secret Manager の `SUPABASE_SERVICE_ROLE_KEY`・`LINE_CHANNEL_ACCESS_TOKEN` を環境変数として注入）
-5. **クリーンアップ**: 最新 2 つを残して古いイメージを削除
+5. **Cloud Run ジョブのデプロイ**: 同じイメージからジョブ `collect-tickets`・`send-summary` をデプロイ（CMD を `--args` で上書きして `src/entrypoints/job/` の入口を起動。設定は[セットアップガイド](setup-guide.md#2-cloud-run)を参照）
+6. **クリーンアップ**: 最新 2 つを残して古いイメージを削除（ジョブのデプロイまでが成功したときだけ実行）
 
 ### 3. Cloud Scheduler デプロイ（`.github/workflows/deploy-scheduler.yml`）
 
@@ -212,6 +213,7 @@ env:
 4. **Cloud Run デプロイ失敗**
    - `GC_SA_CICD` が `GC_SA_CLOUD_RUN` として振る舞える（`roles/iam.serviceAccountUser`）か
    - Secret Manager に `SUPABASE_SERVICE_ROLE_KEY`・`LINE_CHANNEL_ACCESS_TOKEN` が存在し、`GC_SA_CLOUD_RUN` が読み取れるか
+   - ジョブのデプロイで失敗する場合は、`GC_SA_CICD` の `roles/run.developer` がプロジェクトに付与されているか（ジョブの作成に `run.jobs.create` が必要）
 
 5. **Cloud Scheduler の問題**
    - `CLOUD_RUN_URL` が `https://` で始まっているか（ワークフローで検証している）
