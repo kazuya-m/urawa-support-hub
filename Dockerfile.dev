@@ -1,9 +1,5 @@
-# 開発環境用Dockerfile
-# watch機能をサポート
-
 FROM denoland/deno:2.4.5
 
-# Playwrightの依存関係をインストール
 RUN apt-get update && apt-get install -y \
     fonts-liberation \
     libasound2 \
@@ -30,22 +26,19 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-# 依存関係のキャッシュ（開発環境でも高速化のため）
 COPY deno.json deno.lock* ./
 COPY src/ ./src/
 RUN deno cache src/entrypoints/service/main.ts src/entrypoints/job/collectTickets.ts src/entrypoints/job/sendSummary.ts
 
-# .dockerignore は -f Dockerfile.dev でも適用されるため、tests/・scripts/ は docker-compose.yml のマウントで渡す
+# .dockerignore は -f Dockerfile.dev でもビルドコンテキストに適用される
 COPY . .
 
-# Create cache directory for deno user and install Playwright browsers
 RUN mkdir -p /home/deno/.cache && \
     mkdir -p /deno-dir && \
     chown -R deno:deno /home/deno/.cache /deno-dir /app
 USER deno
 RUN deno run --allow-env --allow-net --allow-read --allow-write --allow-run --allow-sys npm:playwright@1.40.0 install chromium
 
-# 開発環境用の起動コマンド（--watch付き）
 CMD ["deno", "run", \
      "--watch", \
      "--allow-net", \
