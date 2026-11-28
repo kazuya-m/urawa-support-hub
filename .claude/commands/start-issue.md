@@ -1,159 +1,75 @@
 ---
-description: 'Retrieve open GitHub issues list, create feature/fix branches following CLAUDE.md naming conventions based on selected issue, and start new development tasks'
+description: 'オープンな GitHub Issue を優先度つきで一覧し、選んだ Issue に対して CLAUDE.md の命名規則でブランチを作って作業を始める'
 arguments:
   - name: issue_number
-    description: 'GitHub issue number to start working on'
+    description: '着手する GitHub Issue の番号'
     required: false
 ---
 
-# Language and Instructions
+# Issue から作業を始める
 
-- 重要：必ず日本語で応答してください（MUST communicate in Japanese）
-- ユーザーとのやり取りは全て日本語で行ってください
-- 説明や推奨事項も日本語で提供してください
-- ステータス更新やガイダンスも日本語で行ってください
+応答はすべて日本語で行う。
 
-# Start New Task from GitHub Issue
+## 使い方
 
-Select a task to work on from GitHub issues and create branches with proper naming conventions.
+- `/start-issue`: オープンな Issue を一覧し、着手する Issue を選んでもらう
+- `/start-issue <番号>`: 指定した Issue でブランチを作る
 
-## Usage
+## 手順
 
-- `/start-issue` - Show all open issues and prompt for selection
-- `/start-issue <number>` - Directly start working on the specified issue number
+### 1. Issue を確認する
 
-First, update the roadmap with the latest issue status, then retrieve the list of currently open
-GitHub issues:
-
-**STEP 1: Update Issue Priority Roadmap** Update docs/issue-priority-roadmap.md to reflect the
-latest issue status before proceeding with development:
+番号の指定がない場合は、オープンな Issue だけを取得する。
 
 ```bash
-# Check latest issue status (all issues - open and closed)
-gh issue list --state all --limit 20
-
-# Update roadmap based on latest status
-# - Mark recently completed issues as ✅ COMPLETED
-# - Add new issues to appropriate priority categories
-# - Update priority order based on current status
-# - Adjust next steps recommendations
+gh issue list --state open --limit 30 --json number,title,labels
 ```
 
-**STEP 2: Retrieve Open Issues**
+優先度は次の順で判断する。
 
-**IMPORTANT**: Only reference GitHub issues with STATUS=Open.
+1. ラベル: `priority/now` → `priority/next` → `priority/later`
+2. 親 Issue（例: #204）のサブ Issue 表にある「推奨着手順」と「依存」。依存先が完了していない Issue は推奨しない
+
+出力の例:
+
+```
+priority/now:
+  #214 挙動上の懸念の確認と修正（親: #204）
+priority/next:
+  #212 Playwright 抽象の全廃と scrapers / parsers の分離（依存: #249）
+priority/later:
+  #238 .dockerignore の存在しないパスを削除し、supabase/ の除外を決める
+
+推奨: #214（priority/now、依存なし）
+```
+
+番号の指定がある場合は、その Issue の本文と、親 Issue があれば親の本文も読む。
+
+### 2. 着手前に確認する
+
+- CLAUDE.md と、Issue 本文の完了条件を読む
+- 理解が 100% でない場合は、現時点の理解を明記して質問する
+- 構成に関わる作業では、#204 の最終形（`src/entrypoints/`・`src/usecases/`・`src/domain/`・`src/infra/`）と「残すもの」「方針決定事項」を確認する
+
+### 3. ブランチを作る
+
+`main` を最新にしてから切る。`main` で直接実装しない。
 
 ```bash
-gh issue list --state open --limit 15 --json number,title,labels
+git checkout main && git pull
+git checkout -b "feature/#<番号>_<説明>"   # バグ修正は fix/#<番号>_<説明>
 ```
 
-If an issue number is provided as argument, proceed directly with that issue. Otherwise:
+例: `feature/#238_dockerignore-cleanup`
 
-1. **MANDATORY**: Update roadmap first using STEP 1 above
-2. Check if docs/issue-priority-roadmap.md exists for priority context
-3. Display issues with available priority information:
-   - If roadmap exists: Show roadmap-based priorities and phase information
-   - If no roadmap: Show issues with label-based priority (priority/high, priority/critical, etc.)
-4. Present recommended next issues based on available information
+### 依存関係のある作業（Stacked PR）
 
-After selection, create branches following these naming conventions:
-
-**Naming Conventions:**
-
-- Feature: `feature/#<issue-number>_<description>`
-- Bug fix: `fix/#<issue-number>_<description>`
-
-**Example:** `feature/#21_update-architecture-docs-external-scraping`
-
----
-
-## Execution Steps
-
-### When no issue number is provided:
-
-1. **MANDATORY**: Execute STEP 1 - Update roadmap with latest issue status
-2. Check issue list with the above command
-3. Check if docs/issue-priority-roadmap.md exists
-4. Display issues with priority context:
-
-   **If roadmap exists:**
-   - 🔴 Critical (Phase-based priorities from roadmap)
-   - 🟠 High (Phase-based priorities)
-   - 📋 Next Steps priority order from roadmap (updated with latest status)
-   - Show completion status and blockers from roadmap
-
-   **If no roadmap (fallback):**
-   - Show issues grouped by GitHub labels (priority/critical, priority/high, bug, enhancement)
-   - Sort by creation date (newest first) within each priority group
-   - Highlight issues with recent activity
-
-5. Recommend next issues based on updated roadmap information
-6. Prompt user to select one or suggest most urgent task
-7. Create branch based on selected issue
-
-### When issue number is provided as argument:
-
-1. **OPTIONAL**: Update roadmap if issue status might have changed recently
-2. Fetch the specific issue details
-3. Create branch directly based on the issue
-
-### Branch Creation:
+1 つの Issue を複数 PR に分ける場合や、依存関係のある Issue を続けて対応する場合は、`gh stack` で Stacked PR にする（CLAUDE.md）。
 
 ```bash
-# Generate branch name based on selected issue
-# Example: for issue #22
-git checkout -b "feature/#22_implement-external-scraping-environment"
+gh stack init   # スタックを始める
+gh stack add    # 上に層を足す（ブランチ名も上の命名規則に従う）
 ```
 
-**Important:** Following CLAUDE.md's "🚨 CRITICAL: Always create a new branch before starting
-implementation", always create a new branch from the main branch.
-
-### Logic Flow:
-
-- If `issue_number` argument provided → (optionally update roadmap) → fetch that specific issue and
-  create branch
-- If no argument → update roadmap → show prioritized issue list with available context and recommend
-  next steps
-
-### Sample Output Examples:
-
-#### When roadmap exists:
-
-```
-📋 Current Development Status (based on updated issue-priority-roadmap.md):
-
-🔴 CRITICAL - Next Priority Tasks:
-  #130 - PostgreSQL セキュリティパッチ適用のためのデータベースアップグレード (NEW)
-  #129 - notificationsテーブルのnotification_scheduledカラム冗長性解決 (NEW)
-  #119 - 構造化ログへの統一: String(error)パターンを置き換え
-
-✅ RECENTLY COMPLETED:
-  #125 - 日時ライブラリ導入によるタイムゾーン処理の改善
-  #126 - 通知スケジュール管理の不整合とカラム名改善
-
-📈 RECOMMENDED NEXT: Start with #130 (PostgreSQL security patch) - security priority
-```
-
-#### When no roadmap (fallback):
-
-```
-📋 Open GitHub Issues:
-
-🔴 CRITICAL PRIORITY:
-  #15 - Fix authentication bug (priority/critical)
-  #23 - Security vulnerability in API (priority/critical)
-
-🟠 HIGH PRIORITY:  
-  #31 - Implement user dashboard (priority/high)
-  #42 - Add email notifications (priority/high)
-
-🐛 BUGS:
-  #18 - Login page not responsive (bug)
-  #26 - Database connection timeout (bug)
-
-✨ ENHANCEMENTS:
-  #12 - Dark mode support (enhancement)
-  #35 - Export functionality (enhancement)
-
-📈 RECOMMENDED NEXT: #15 (critical bug - affects user access)
-```
+- base の付け替えや rebase を手で行わず、`gh stack sync`・`gh stack rebase` に任せる
+- `gh stack` を実行できない環境（クラウドセッションなど）では、下の層のブランチから切る。スタックへのつなぎ込み（`gh stack link`）はオーナーに依頼する
