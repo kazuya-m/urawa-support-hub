@@ -8,7 +8,7 @@
  *
  * モード:
  * - full: 完全テスト（テストデータ作成 → 通知テスト → クリーンアップ）
- * - quick: クイックテスト（既存データでテスト実行のみ）
+ * - quick: 月次サマリーのジョブをローカルで実行する（LINE に実際に送信される）
  * - cleanup-only: テストデータ削除のみ
  */
 
@@ -28,7 +28,7 @@ if (!['full', 'quick', 'cleanup-only'].includes(mode)) {
 
 モード:
   full         完全テスト（テストデータ作成 → 通知テスト → クリーンアップ）
-  quick        クイックテスト（既存データでテスト実行のみ）
+  quick        クイックテスト（月次サマリーのジョブをローカルで実行する。LINE に実際に送信される）
   cleanup-only テストデータ削除のみ
 
 例:
@@ -276,7 +276,7 @@ async function main() {
                4. スケジュール通知テスト
                5. テストデータクリーンアップ
 
-  quick        クイックテスト
+  quick        クイックテスト（月次サマリーのジョブをローカルで実行する。LINE に実際に送信される）
                - サマリー通知テストのみ実行
                - 既存データを使用
 
@@ -294,8 +294,7 @@ async function main() {
     return;
   }
 
-  // サーバーヘルスチェック（cleanup-onlyモード以外）
-  if (mode !== 'cleanup-only') {
+  if (mode === 'full') {
     const isHealthy = await checkServerHealth();
     if (!isHealthy) {
       console.error('❌ サーバーが正常に稼働していません。テストを中止します。');
