@@ -40,29 +40,48 @@ jobs:
       - name: Verify Cloud Run jobs
         run: |
           CONFIG_FILE="infrastructure/scheduler/config.yaml"
+          ERR_FILE=$(mktemp)
 
           if [ -z "${{ env.SCHEDULER_SA_EMAIL }}" ]; then
             echo "::error::GC_SA_SCHEDULER is not set"
             exit 1
           fi
 
-          for SCHEDULER_JOB in $(yq -r '.jobs | keys | .[]' "$CONFIG_FILE"); do
-            RUN_JOB=$(yq -r ".jobs[\"${SCHEDULER_JOB}\"].cloudRunJob" "$CONFIG_FILE")
+          SCHEDULER_JOBS=$(yq -r '.jobs | keys | .[]' "$CONFIG_FILE")
+          if [ -z "$SCHEDULER_JOBS" ]; then
+            echo "::error::No jobs in ${CONFIG_FILE}"
+            exit 1
+          fi
+
+          for SCHEDULER_JOB in $SCHEDULER_JOBS; do
+            RUN_JOB=$(yq -r -e ".jobs[\"${SCHEDULER_JOB}\"].cloudRunJob" "$CONFIG_FILE")
+            REQUIRED_ENV=$(yq -r -e ".jobs[\"${SCHEDULER_JOB}\"].requiredEnv[]" "$CONFIG_FILE")
 
             if ! JOB_JSON=$(gcloud run jobs describe "$RUN_JOB" \
               --region="${{ env.GC_REGION }}" \
-              --format=json 2>/dev/null); then
-              echo "::error::Cloud Run job ${RUN_JOB} was not found. Deploy it with deploy.yml first"
+              --format=json 2>"$ERR_FILE"); then
+              cat "$ERR_FILE"
+              echo "::error::Failed to describe Cloud Run job ${RUN_JOB}. Deploy it with deploy.yml first"
               exit 1
             fi
             ENV_NAMES=$(jq -r '.spec.template.spec.template.spec.containers[0].env[]?.name' <<< "$JOB_JSON")
 
-            for NAME in $(yq -r ".jobs[\"${SCHEDULER_JOB}\"].requiredEnv[]" "$CONFIG_FILE"); do
+            for NAME in $REQUIRED_ENV; do
               if ! grep -qx "$NAME" <<< "$ENV_NAMES"; then
                 echo "::error::Cloud Run job ${RUN_JOB} has no environment variable ${NAME}"
                 exit 1
               fi
             done
+
+            POLICY_JSON=$(gcloud run jobs get-iam-policy "$RUN_JOB" \
+              --region="${{ env.GC_REGION }}" \
+              --format=json)
+            if ! jq -e --arg member "serviceAccount:${{ env.SCHEDULER_SA_EMAIL }}" \
+              '[.bindings[]? | select(.role == "roles/run.invoker") | .members[]] | index($member) != null' \
+              <<< "$POLICY_JSON" >/dev/null; then
+              echo "::error::GC_SA_SCHEDULER has no roles/run.invoker on Cloud Run job ${RUN_JOB}"
+              exit 1
+            fi
 
             echo "✅ Cloud Run job ${RUN_JOB} is ready"
           done
@@ -70,13 +89,14 @@ jobs:
       - name: Deploy Cloud Scheduler jobs
         run: |
           CONFIG_FILE="infrastructure/scheduler/config.yaml"
-          TIMEZONE=$(yq -r '.common.timeZone' "$CONFIG_FILE")
+          TIMEZONE=$(yq -r -e '.common.timeZone' "$CONFIG_FILE")
+          SCHEDULER_JOBS=$(yq -r '.jobs | keys | .[]' "$CONFIG_FILE")
 
           config() {
-            yq -r ".jobs[\"${SCHEDULER_JOB}\"].$1" "$CONFIG_FILE"
+            yq -r -e ".jobs[\"${SCHEDULER_JOB}\"].$1" "$CONFIG_FILE"
           }
 
-          for SCHEDULER_JOB in $(yq -r '.jobs | keys | .[]' "$CONFIG_FILE"); do
+          for SCHEDULER_JOB in $SCHEDULER_JOBS; do
             RUN_JOB=$(config cloudRunJob)
 
             ARGS=(
@@ -94,9 +114,14 @@ jobs:
               --oauth-service-account-email="${{ env.SCHEDULER_SA_EMAIL }}"
             )
 
+            RESUME=false
             if CURRENT_JSON=$(gcloud scheduler jobs describe "$SCHEDULER_JOB" \
               --location="${{ env.GC_REGION }}" \
               --format=json 2>/dev/null); then
+              if [ "$(jq -r '.state' <<< "$CURRENT_JSON")" = "ENABLED" ]; then
+                gcloud scheduler jobs pause "$SCHEDULER_JOB" --location="${{ env.GC_REGION }}"
+                RESUME=true
+              fi
               if [ "$(jq -r '.httpTarget.oidcToken != null' <<< "$CURRENT_JSON")" = "true" ]; then
                 gcloud scheduler jobs update http "$SCHEDULER_JOB" \
                   --location="${{ env.GC_REGION }}" \
@@ -115,8 +140,12 @@ jobs:
               --format=json)
             AUTH=$(jq -r '[(.httpTarget.oauthToken != null), (.httpTarget.oidcToken != null)] | @tsv' <<< "$SCHEDULER_JSON")
             if [ "$AUTH" != "$(printf 'true\tfalse')" ]; then
-              echo "::error::${SCHEDULER_JOB} must use an OAuth token only"
+              echo "::error::${SCHEDULER_JOB} must use an OAuth token only. It is left paused"
               exit 1
+            fi
+
+            if [ "$RESUME" = "true" ]; then
+              gcloud scheduler jobs resume "$SCHEDULER_JOB" --location="${{ env.GC_REGION }}"
             fi
 
             echo "✅ ${SCHEDULER_JOB} runs Cloud Run job ${RUN_JOB}"
