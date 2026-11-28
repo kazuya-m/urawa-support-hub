@@ -58,18 +58,16 @@ jobs:
       - name: Deploy Cloud Run jobs
         run: |
           IMAGE_URL="${{ secrets.GC_REGION }}-docker.pkg.dev/${{ secrets.GC_PROJECT_ID }}/urawa-support-hub/app:${{ github.sha }}"
-          DENO_RUN_ARGS="run,--allow-net,--allow-env,--allow-read,--allow-write,--allow-run,--allow-sys"
 
           gcloud run jobs deploy collect-tickets \
             --project ${{ secrets.GC_PROJECT_ID }} \
             --image $IMAGE_URL \
             --region ${{ secrets.GC_REGION }} \
-            --command deno \
-            --args "${DENO_RUN_ARGS},src/entrypoints/job/collectTickets.ts" \
+            --args "deno,run,--allow-net,--allow-env,--allow-read,--allow-write,--allow-run,--allow-sys,src/entrypoints/job/collectTickets.ts" \
             --memory 2Gi \
             --tasks 1 \
             --task-timeout 600s \
-            --max-retries 3 \
+            --max-retries 2 \
             --service-account ${{ secrets.GC_SA_CLOUD_RUN }} \
             --update-secrets="SUPABASE_SERVICE_ROLE_KEY=SUPABASE_SERVICE_ROLE_KEY:latest"
 
@@ -77,8 +75,7 @@ jobs:
             --project ${{ secrets.GC_PROJECT_ID }} \
             --image $IMAGE_URL \
             --region ${{ secrets.GC_REGION }} \
-            --command deno \
-            --args "${DENO_RUN_ARGS},src/entrypoints/job/sendSummary.ts" \
+            --args "deno,run,--allow-net,--allow-env,--allow-read,--allow-sys,src/entrypoints/job/sendSummary.ts" \
             --memory 512Mi \
             --tasks 1 \
             --task-timeout 120s \
