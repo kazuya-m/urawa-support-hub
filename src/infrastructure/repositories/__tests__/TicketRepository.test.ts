@@ -7,7 +7,8 @@ import {
   createUpsertMockSupabaseClient,
 } from './test-utils/SupabaseMock.ts';
 import { DatabaseError } from '@/shared/errors/index.ts';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { ErrorCodes } from '@/shared/errors/ErrorCodes.ts';
 
 Deno.test('SupabaseTicketRepository - findById with null handling', async () => {
   const mockTicketRow: TicketRow = {
@@ -441,4 +442,29 @@ Deno.test('TicketRepository - findByStatusIn', async (t) => {
     );
     assertEquals(error.message, '[TicketRepository.findByStatusIn] connection refused');
   });
+});
+
+function createClientRespondingWith(status: number) {
+  return createClient('http://127.0.0.1:54321', 'test-key', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: () => Promise.resolve(new Response(null, { status })) },
+  });
+}
+
+Deno.test('TicketRepository - findByStatusIn: Supabase がエラーもデータも返さない応答', async (t) => {
+  for (const status of [200, 404]) {
+    await t.step(`HTTP ${status} で本文が空なら DatabaseError を投げる`, async () => {
+      const repository = new TicketRepository(createClientRespondingWith(status));
+
+      const error = await assertRejects(
+        () => repository.findByStatusIn(['on_sale']),
+        DatabaseError,
+      );
+      assertEquals(
+        error.message,
+        '[TicketRepository.findByStatusIn] Select operation did not return data',
+      );
+      assertEquals(error.code, ErrorCodes.DB_FETCH_ERROR);
+    });
+  }
 });
