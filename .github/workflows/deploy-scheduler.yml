@@ -15,7 +15,7 @@ env:
 
 jobs:
   deploy-scheduler:
-    name: Deploy Cloud Scheduler Job
+    name: Deploy Cloud Scheduler Jobs
     runs-on: ubuntu-latest
 
     permissions:
@@ -37,106 +37,87 @@ jobs:
         with:
           project_id: ${{ env.GCP_PROJECT_ID }}
 
-      - name: Deploy Cloud Scheduler Job
+      - name: Verify Cloud Run jobs
         run: |
-          # Use Cloud Run URL from GitHub Secrets
-          SERVICE_URL="${{ secrets.CLOUD_RUN_URL }}"
-
-          # Validate URL format and prerequisites
-          if [ -z "$SERVICE_URL" ] || [ -z "${{ env.SCHEDULER_SA_EMAIL }}" ]; then
-            echo "❌ Missing required environment variables"
-            exit 1
-          fi
-
-          # Basic URL validation
-          if [[ ! "$SERVICE_URL" =~ ^https:// ]]; then
-            echo "❌ Invalid service URL format - must be HTTPS"
-            exit 1
-          fi
-
-          # Load scheduler configurations from unified config file
           CONFIG_FILE="infrastructure/scheduler/config.yaml"
 
-          # Daily scheduler config
-          DAILY_SCHEDULE=$(yq '.jobs.daily-ticket-collection.schedule' $CONFIG_FILE)
-          DAILY_ENDPOINT=$(yq '.jobs.daily-ticket-collection.endpoint' $CONFIG_FILE)
-          DAILY_DEADLINE=$(yq '.jobs.daily-ticket-collection.attemptDeadline' $CONFIG_FILE | sed 's/s$//')
-
-          # Monthly scheduler config
-          MONTHLY_SCHEDULE=$(yq '.jobs.monthly-ticket-summary.schedule' $CONFIG_FILE)
-          MONTHLY_ENDPOINT=$(yq '.jobs.monthly-ticket-summary.endpoint' $CONFIG_FILE)
-          MONTHLY_DEADLINE=$(yq '.jobs.monthly-ticket-summary.attemptDeadline' $CONFIG_FILE | sed 's/s$//')
-
-          # Common config
-          TIMEZONE=$(yq '.common.timeZone' $CONFIG_FILE)
-
-          # Deploy daily scheduler job
-          if gcloud scheduler jobs describe "daily-ticket-collection" \
-            --location="${{ env.GC_REGION }}" >/dev/null 2>&1; then
-            gcloud scheduler jobs update http "daily-ticket-collection" \
-              --location="${{ env.GC_REGION }}" \
-              --schedule="$DAILY_SCHEDULE" \
-              --time-zone="$TIMEZONE" \
-              --uri="${SERVICE_URL}${DAILY_ENDPOINT}" \
-              --http-method=POST \
-              --update-headers="Content-Type=application/json" \
-              --message-body='{"source":"cloud-scheduler"}' \
-              --attempt-deadline="${DAILY_DEADLINE}s" \
-              --max-retry-attempts=3 \
-              --min-backoff=30s \
-              --max-backoff=300s \
-              --oidc-service-account-email="${{ env.SCHEDULER_SA_EMAIL }}"
-          else
-            gcloud scheduler jobs create http "daily-ticket-collection" \
-              --location="${{ env.GC_REGION }}" \
-              --schedule="$DAILY_SCHEDULE" \
-              --time-zone="$TIMEZONE" \
-              --uri="${SERVICE_URL}${DAILY_ENDPOINT}" \
-              --http-method=POST \
-              --headers="Content-Type=application/json" \
-              --message-body='{"source":"cloud-scheduler"}' \
-              --attempt-deadline="${DAILY_DEADLINE}s" \
-              --max-retry-attempts=3 \
-              --min-backoff=30s \
-              --max-backoff=300s \
-              --oidc-service-account-email="${{ env.SCHEDULER_SA_EMAIL }}" \
-              --oidc-token-audience="${SERVICE_URL}"
+          if [ -z "${{ env.SCHEDULER_SA_EMAIL }}" ]; then
+            echo "::error::GC_SA_SCHEDULER is not set"
+            exit 1
           fi
 
-          echo "✅ Daily ticket collection scheduler deployed"
+          for SCHEDULER_JOB in $(yq -r '.jobs | keys | .[]' "$CONFIG_FILE"); do
+            RUN_JOB=$(yq -r ".jobs[\"${SCHEDULER_JOB}\"].cloudRunJob" "$CONFIG_FILE")
 
-          # Deploy monthly ticket summary scheduler job
-          if gcloud scheduler jobs describe "monthly-ticket-summary" \
-            --location="${{ env.GC_REGION }}" >/dev/null 2>&1; then
-            gcloud scheduler jobs update http "monthly-ticket-summary" \
-              --location="${{ env.GC_REGION }}" \
-              --schedule="$MONTHLY_SCHEDULE" \
-              --time-zone="$TIMEZONE" \
-              --uri="${SERVICE_URL}${MONTHLY_ENDPOINT}" \
-              --http-method=POST \
-              --update-headers="Content-Type=application/json" \
-              --message-body='{"source":"cloud-scheduler-monthly"}' \
-              --attempt-deadline="${MONTHLY_DEADLINE}s" \
-              --max-retry-attempts=3 \
-              --min-backoff=10s \
-              --max-backoff=60s \
-              --oidc-service-account-email="${{ env.SCHEDULER_SA_EMAIL }}"
-          else
-            gcloud scheduler jobs create http "monthly-ticket-summary" \
-              --location="${{ env.GC_REGION }}" \
-              --schedule="$MONTHLY_SCHEDULE" \
-              --time-zone="$TIMEZONE" \
-              --uri="${SERVICE_URL}${MONTHLY_ENDPOINT}" \
-              --http-method=POST \
-              --headers="Content-Type=application/json" \
-              --message-body='{"source":"cloud-scheduler-monthly"}' \
-              --attempt-deadline="${MONTHLY_DEADLINE}s" \
-              --max-retry-attempts=3 \
-              --min-backoff=10s \
-              --max-backoff=60s \
-              --oidc-service-account-email="${{ env.SCHEDULER_SA_EMAIL }}" \
-              --oidc-token-audience="${SERVICE_URL}"
-          fi
+            if ! JOB_JSON=$(gcloud run jobs describe "$RUN_JOB" \
+              --region="${{ env.GC_REGION }}" \
+              --format=json 2>/dev/null); then
+              echo "::error::Cloud Run job ${RUN_JOB} was not found. Deploy it with deploy.yml first"
+              exit 1
+            fi
+            ENV_NAMES=$(jq -r '.spec.template.spec.template.spec.containers[0].env[]?.name' <<< "$JOB_JSON")
 
-          echo "✅ Monthly ticket summary scheduler deployed"
-          echo "✅ All scheduler jobs deployment completed"
+            for NAME in $(yq -r ".jobs[\"${SCHEDULER_JOB}\"].requiredEnv[]" "$CONFIG_FILE"); do
+              if ! grep -qx "$NAME" <<< "$ENV_NAMES"; then
+                echo "::error::Cloud Run job ${RUN_JOB} has no environment variable ${NAME}"
+                exit 1
+              fi
+            done
+
+            echo "✅ Cloud Run job ${RUN_JOB} is ready"
+          done
+
+      - name: Deploy Cloud Scheduler jobs
+        run: |
+          CONFIG_FILE="infrastructure/scheduler/config.yaml"
+          TIMEZONE=$(yq -r '.common.timeZone' "$CONFIG_FILE")
+
+          config() {
+            yq -r ".jobs[\"${SCHEDULER_JOB}\"].$1" "$CONFIG_FILE"
+          }
+
+          for SCHEDULER_JOB in $(yq -r '.jobs | keys | .[]' "$CONFIG_FILE"); do
+            RUN_JOB=$(config cloudRunJob)
+
+            ARGS=(
+              --location="${{ env.GC_REGION }}"
+              --description="$(config description)"
+              --schedule="$(config schedule)"
+              --time-zone="$TIMEZONE"
+              --uri="https://run.googleapis.com/v2/projects/${{ env.GCP_PROJECT_ID }}/locations/${{ env.GC_REGION }}/jobs/${RUN_JOB}:run"
+              --http-method=POST
+              --message-body='{}'
+              --attempt-deadline="$(config attemptDeadline)"
+              --max-retry-attempts="$(config retryConfig.retryCount)"
+              --min-backoff="$(config retryConfig.minBackoffDuration)"
+              --max-backoff="$(config retryConfig.maxBackoffDuration)"
+              --oauth-service-account-email="${{ env.SCHEDULER_SA_EMAIL }}"
+            )
+
+            if CURRENT_JSON=$(gcloud scheduler jobs describe "$SCHEDULER_JOB" \
+              --location="${{ env.GC_REGION }}" \
+              --format=json 2>/dev/null); then
+              if [ "$(jq -r '.httpTarget.oidcToken != null' <<< "$CURRENT_JSON")" = "true" ]; then
+                gcloud scheduler jobs update http "$SCHEDULER_JOB" \
+                  --location="${{ env.GC_REGION }}" \
+                  --clear-auth-token
+              fi
+              gcloud scheduler jobs update http "$SCHEDULER_JOB" "${ARGS[@]}" \
+                --update-headers="Content-Type=application/json" \
+                --clear-max-retry-duration
+            else
+              gcloud scheduler jobs create http "$SCHEDULER_JOB" "${ARGS[@]}" \
+                --headers="Content-Type=application/json"
+            fi
+
+            SCHEDULER_JSON=$(gcloud scheduler jobs describe "$SCHEDULER_JOB" \
+              --location="${{ env.GC_REGION }}" \
+              --format=json)
+            AUTH=$(jq -r '[(.httpTarget.oauthToken != null), (.httpTarget.oidcToken != null)] | @tsv' <<< "$SCHEDULER_JSON")
+            if [ "$AUTH" != "$(printf 'true\tfalse')" ]; then
+              echo "::error::${SCHEDULER_JOB} must use an OAuth token only"
+              exit 1
+            fi
+
+            echo "✅ ${SCHEDULER_JOB} runs Cloud Run job ${RUN_JOB}"
+          done
