@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - 'supabase/migrations/**'
+      - '.github/workflows/migrate-database.yml'
   workflow_dispatch:
     inputs:
       include_seed:
@@ -39,7 +40,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.122.0 # ci.yml と同じバージョンに固定
 
       - name: Link to Supabase project
         run: supabase link --project-ref $SUPABASE_PROJECT_ID
