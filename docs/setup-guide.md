@@ -237,7 +237,7 @@ Secret Manager に登録する値と、Cloud Run に設定する `SUPABASE_URL` 
 ```bash
 gcloud run services update urawa-support-hub \
   --region=GC_REGION \
-  --update-env-vars="SUPABASE_URL=https://xxxxx.supabase.co,GC_PROJECT_ID=YOUR_PROJECT_ID,CLOUD_TASKS_SERVICE_ACCOUNT=SA_EMAIL,CLOUD_RUN_NOTIFICATION_URL=https://<Cloud Run URL>/api/send-notification"
+  --update-env-vars="SUPABASE_URL=https://xxxxx.supabase.co"
 
 gcloud run jobs update collect-tickets \
   --region=GC_REGION \
@@ -251,11 +251,11 @@ gcloud run jobs update send-summary \
 | 変数                          | サービス | `collect-tickets` | `send-summary` |
 | ----------------------------- | -------- | ----------------- | -------------- |
 | `SUPABASE_URL`                | ✅       | ✅                | ✅             |
-| `GC_PROJECT_ID`               | ✅       | ✅                |                |
-| `CLOUD_TASKS_SERVICE_ACCOUNT` | ✅       | ✅                |                |
-| `CLOUD_RUN_NOTIFICATION_URL`  | ✅       | ✅                |                |
-| `CLOUD_TASKS_LOCATION`        | 任意     | 任意              |                |
-| `GCP_REGION`                  | 任意     | 任意              |                |
+| `GC_PROJECT_ID`               |          | ✅                |                |
+| `CLOUD_TASKS_SERVICE_ACCOUNT` |          | ✅                |                |
+| `CLOUD_RUN_NOTIFICATION_URL`  |          | ✅                |                |
+| `CLOUD_TASKS_LOCATION`        |          | 任意              |                |
+| `GCP_REGION`                  |          | 任意              |                |
 
 Cloud Tasks のロケーションは `CLOUD_TASKS_LOCATION`、なければ `GCP_REGION`、どちらもなければ `asia-northeast1` になります。
 
