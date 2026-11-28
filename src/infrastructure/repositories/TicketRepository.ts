@@ -70,7 +70,7 @@ export class TicketRepository {
       });
     }
 
-    if (!data) {
+    if (!Array.isArray(data)) {
       throwDatabaseError('TicketRepository', 'findByStatusIn', {
         message: 'Select operation did not return data',
         code: 'NO_DATA',
