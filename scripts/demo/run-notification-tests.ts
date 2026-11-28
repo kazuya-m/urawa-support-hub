@@ -185,7 +185,7 @@ async function runFullTest(): Promise<boolean> {
 
     // 3. サマリー通知テスト
     console.log('📝 STEP 3: サマリー通知テスト');
-    const summaryResult = await runScript('scripts/demo/test-ticket-summary.ts', [BASE_URL]);
+    const summaryResult = await runScript('src/entrypoints/job/sendSummary.ts');
     if (!summaryResult.success) {
       console.error('❌ サマリー通知テストに失敗しました');
       allSuccess = false;
@@ -235,7 +235,7 @@ async function runQuickTest(): Promise<boolean> {
 
   // 1. サマリー通知テスト
   console.log('📝 STEP 1: サマリー通知テスト');
-  const summaryResult = await runScript('scripts/demo/test-ticket-summary.ts', [BASE_URL]);
+  const summaryResult = await runScript('src/entrypoints/job/sendSummary.ts');
   if (!summaryResult.success) {
     console.error('❌ サマリー通知テストに失敗しました');
     allSuccess = false;
@@ -290,9 +290,6 @@ async function main() {
 例:
   # ローカル環境で完全テスト
   deno run --allow-env --allow-net --allow-read --allow-run scripts/demo/run-notification-tests.ts full
-
-  # 本番環境でクイックテスト
-  TEST_BASE_URL=https://your-cloud-run-url deno run --allow-env --allow-net --allow-read --allow-run scripts/demo/run-notification-tests.ts quick
 `);
     return;
   }

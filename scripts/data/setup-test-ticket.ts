@@ -214,7 +214,7 @@ try {
     );
     console.log('\n💡 サマリー通知テスト用コマンド:');
     console.log(
-      `  deno run --allow-env --allow-net --allow-read scripts/demo/test-ticket-summary.ts`,
+      '  deno task job:send-summary',
     );
   } else if (operation === 'cleanup') {
     if (!ticketId) {

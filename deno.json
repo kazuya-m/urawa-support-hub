@@ -25,7 +25,9 @@
     "dev:restart": "docker-compose down && docker-compose up -d",
     "dev:build": "docker-compose build --no-cache",
     "dev:logs": "docker-compose logs -f",
-    "dev:local": "deno run --allow-env --allow-net --allow-read --allow-write --allow-sys --allow-run src/entrypoints/service/main.ts",
+    "dev:local": "deno run --allow-env --allow-net --allow-read --allow-sys src/entrypoints/service/main.ts",
+    "job:collect-tickets": "deno run --allow-env --allow-net --allow-read --allow-write --allow-sys --allow-run src/entrypoints/job/collectTickets.ts",
+    "job:send-summary": "deno run --allow-env --allow-net --allow-read --allow-sys src/entrypoints/job/sendSummary.ts",
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:restart": "supabase stop && supabase start",
@@ -43,9 +45,6 @@
     "demo:notification": "deno run --allow-env --allow-net --allow-read scripts/demo/test-local-notification-endpoint.ts",
     "demo:scraping": "ENABLE_LIVE_SCRAPING=true deno run --allow-env --allow-net --allow-read --allow-write --allow-sys --allow-run scripts/demo/test-scraping.ts",
     "demo:line": "deno run --allow-env --allow-net --allow-read scripts/demo/test-line-broadcast.ts",
-    "demo:collect-ticket": "deno run --allow-env --allow-net --allow-read scripts/demo/test-collect-tickets.ts",
-    "demo:collect-ticket-integration": "deno run --allow-env --allow-net --allow-read --allow-write --allow-sys tests/integration/collect-tickets-api-test.ts",
-    "demo:ticket-summary": "deno run --allow-net --allow-env --allow-read scripts/demo/test-ticket-summary.ts",
     "debug:db-tickets": "deno run --allow-env --allow-net --allow-read scripts/debug/check-tickets-db.ts"
   },
   "lint": {

@@ -10,7 +10,6 @@ scripts/
 │   └── setup-test-ticket.ts           # テストデータ作成・削除（拡張版）
 ├── demo/
 │   ├── test-local-notification-endpoint.ts  # スケジュール通知テスト（改良版）
-│   ├── test-ticket-summary.ts         # サマリー通知テスト（既存）
 │   └── run-notification-tests.ts      # 統合テストワークフロー（新規）
 ├── debug/
 │   ├── check-tickets-db.ts            # データベース確認
@@ -47,8 +46,8 @@ deno run --allow-env --allow-net --allow-read --allow-run scripts/demo/run-notif
 # 1. テストデータ作成
 deno run --allow-env --allow-net --allow-read scripts/data/setup-test-ticket.ts create-notification-test
 
-# 2. サマリー通知テスト
-deno run --allow-env --allow-net --allow-read scripts/demo/test-ticket-summary.ts
+# 2. サマリー通知テスト（月次サマリーのジョブをローカルで実行する。LINE に実際に送信される）
+deno task job:send-summary
 
 # 3. スケジュール通知テスト（チケットIDを指定）
 deno run --allow-env --allow-net --allow-read scripts/demo/test-local-notification-endpoint.ts <ticket-id>
@@ -104,16 +103,12 @@ deno run --allow-env --allow-net --allow-read scripts/demo/test-local-notificati
 deno run --allow-env --allow-net --allow-read scripts/demo/test-local-notification-endpoint.ts <ticket-id> minutes_before
 ```
 
-### 3. test-ticket-summary.ts（既存）
+### 3. 月次サマリーのジョブ
 
-サマリー通知APIのテスト。既存機能を活用。
+サマリー通知は、ジョブの入口 `src/entrypoints/job/sendSummary.ts` をローカルで実行して確かめる（`.env` の Supabase と LINE を使う）。
 
 ```bash
-# ローカルサーバーをテスト
-deno run --allow-env --allow-net --allow-read scripts/demo/test-ticket-summary.ts
-
-# 特定のURLをテスト
-deno run --allow-env --allow-net --allow-read scripts/demo/test-ticket-summary.ts https://your-server-url
+deno task job:send-summary
 ```
 
 ### 4. run-notification-tests.ts（新規統合ワークフロー）
@@ -138,7 +133,7 @@ SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 LINE_CHANNEL_ACCESS_TOKEN=your-line-access-token
 
 # オプション
-TEST_BASE_URL=http://localhost:8080    # テスト対象のベースURL
+TEST_BASE_URL=http://localhost:8080    # 通知送信エンドポイントのベースURL（サマリーは .env の設定でローカル実行する）
 KEEP_TEST_DATA=true                    # テストデータを保持（fullモードのみ）
 ```
 
@@ -222,18 +217,11 @@ deno run --allow-env --allow-net --allow-read --allow-run scripts/demo/run-notif
 deno run --allow-env --allow-net --allow-read scripts/demo/test-local-notification-endpoint.ts <ticket-id> day_before
 ```
 
-### シナリオ3: 本番環境テスト
-
-```bash
-# 環境変数で本番URLを指定してクイックテスト
-TEST_BASE_URL=https://your-production-url deno run --allow-env --allow-net --allow-read --allow-run scripts/demo/run-notification-tests.ts quick
-```
-
 ## 📝 既存スクリプトとの統合
 
 - **data/setup-test-ticket.ts**: 既存スクリプトを拡張し、通知テスト用データ作成機能を追加
 - **demo/test-local-notification-endpoint.ts**: 既存スクリプトを改良し、より詳細なテスト機能を追加
-- **demo/test-ticket-summary.ts**: 既存スクリプトをそのまま活用
+- **src/entrypoints/job/sendSummary.ts**: サマリー通知は月次サマリーのジョブの入口を直接実行する
 - **demo/run-notification-tests.ts**: 新規追加の統合ワークフロー
 
 ## 💡 Tips
@@ -241,7 +229,6 @@ TEST_BASE_URL=https://your-production-url deno run --allow-env --allow-net --all
 - **初回実行**: `full` モードで完全テストを実行
 - **開発中**: `quick` モードで高速テスト
 - **デバッグ**: 個別スクリプトで特定機能をテスト
-- **本番確認**: `TEST_BASE_URL` 環境変数で本番環境をテスト
 - **データ保持**: `KEEP_TEST_DATA=true` でテストデータを保持
 
 ---
@@ -249,6 +236,6 @@ TEST_BASE_URL=https://your-production-url deno run --allow-env --allow-net --all
 ## 🔗 関連ドキュメント
 
 - **スクレイピングテスト**: `scripts/demo/test-scraping.ts`
-- **チケット収集テスト**: `scripts/demo/test-collect-tickets.ts`
+- **チケット収集テスト**: `deno task job:collect-tickets`
 - **LINE配信テスト**: `scripts/demo/test-line-broadcast.ts`
 - **データベース確認**: `scripts/debug/check-tickets-db.ts`
