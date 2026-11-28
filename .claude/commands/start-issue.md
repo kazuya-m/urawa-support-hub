@@ -49,11 +49,11 @@ priority/later:
 
 - CLAUDE.md と、Issue 本文の完了条件を読む
 - 理解が 100% でない場合は、現時点の理解を明記して質問する
-- 構成に関わる作業では、#204 の最終形（`src/entrypoints/`・`src/usecases/`・`src/domain/`・`src/infra/`）と「残すもの」「方針決定事項」を確認する
+- 構成に関わる作業では、CLAUDE.md の「移行中であることの注記」と、#204 の最終形・「残すもの」・「方針決定事項」を確認する
 
 ### 3. ブランチを作る
 
-`main` を最新にしてから切る。`main` で直接実装しない。
+CLAUDE.md の「ブランチ・コミット・PR」節に従い、最新の `main` から切る。
 
 ```bash
 git checkout main && git pull
@@ -62,14 +62,6 @@ git checkout -b "feature/#<番号>_<説明>"   # バグ修正は fix/#<番号>_<
 
 例: `feature/#238_dockerignore-cleanup`
 
-### 依存関係のある作業（Stacked PR）
+### 依存関係のある作業
 
-1 つの Issue を複数 PR に分ける場合や、依存関係のある Issue を続けて対応する場合は、`gh stack` で Stacked PR にする（CLAUDE.md）。
-
-```bash
-gh stack init   # スタックを始める
-gh stack add    # 上に層を足す（ブランチ名も上の命名規則に従う）
-```
-
-- base の付け替えや rebase を手で行わず、`gh stack sync`・`gh stack rebase` に任せる
-- `gh stack` を実行できない環境（クラウドセッションなど）では、下の層のブランチから切る。スタックへのつなぎ込み（`gh stack link`）はオーナーに依頼する
+1 つの Issue を複数 PR に分ける場合や、依存関係のある Issue を続けて対応する場合は、ブランチを CLAUDE.md の「Stacked PR」節の手順（`gh stack init`・`gh stack add`）で作る。

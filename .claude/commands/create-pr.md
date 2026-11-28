@@ -15,7 +15,7 @@ git log --oneline main..HEAD
 git diff main...HEAD
 ```
 
-- `/pre-commit` の必須コマンドがすべて通っていること
+- CLAUDE.md の「必須コマンド」節のコマンドがすべて通っていること
 - 差分に秘密情報や本番の値（GCP プロジェクト ID など）が含まれていないこと
 - 差分が Issue の範囲に収まっていること
 
@@ -27,8 +27,7 @@ git push -u origin "$(git branch --show-current)"
 
 ## 2. PR を作る
 
-- タイトル: 日本語で、末尾に `#<番号>` を付ける。例: `.dockerignore の存在しないパスを削除し、supabase/ を除外する #238`
-- 本文: 日本語で、`Closes #<番号>` を含める
+タイトルと本文は、CLAUDE.md の「ブランチ・コミット・PR」節に従う（日本語、タイトル末尾の `#<番号>`、本文の `Closes #<番号>`）。リポジトリに PR テンプレートがあれば、その見出しに従う。
 
 ```bash
 gh pr create --base main --title "<変更内容> #<番号>" --body "$(cat <<'EOF'
@@ -48,8 +47,7 @@ Closes #<番号>
 
 ## テスト
 
-- [x] `deno task pre-commit`
-- [x] `deno test src/ --allow-env --allow-net=127.0.0.1`
+- [x] CLAUDE.md の必須コマンド
 - [ ] CI の統合テスト（DB を読み書きする変更の場合）
 EOF
 )"
@@ -60,17 +58,7 @@ EOF
 
 ## 3. Stacked PR（依存関係のある作業）
 
-1 つの Issue を複数 PR に分ける場合や、依存関係のある Issue を続けて対応する場合は、`gh stack` を使う（CLAUDE.md）。
-
-```bash
-gh stack submit   # 各層のブランチを push し、PR を作ってスタックにつなげる
-gh stack view     # 層・PR・状態を確かめる
-gh stack link     # 既にある PR を下から順にスタックにつなげる
-```
-
-- 各 PR は、単独で CI が通る状態を保つ
-- base の付け替えや rebase を手で行わず、`gh stack` に任せる
-- `gh stack` を実行できない環境（クラウドセッションなど）では、下の層のブランチを base にした PR を作るところまで行う。`gh stack link` はオーナーに依頼する
+1 つの Issue を複数 PR に分ける場合や、依存関係のある Issue を続けて対応する場合は、`gh pr create` ではなく、CLAUDE.md の「Stacked PR」節の手順（`gh stack submit` など）で PR を作る。`gh stack` を実行できない環境での扱いも、同じ節に従う。
 
 ## 4. 作成後
 
