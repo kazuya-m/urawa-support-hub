@@ -306,12 +306,15 @@ supabase db push
 
 - `jobs:run` は実行を開始した時点で成功を返すため、Scheduler の再試行の対象は「実行を開始できなかった」場合だけ。処理の失敗はジョブの再試行（`--max-retries`）で扱う
 - 月次サマリーは、API の応答が失われて Scheduler が再試行すると二重に送信されうるため、再試行しない
-- 処理が失敗しても Scheduler 上は成功のままになる。成否はジョブの実行（`gcloud run jobs executions list`）で確認する
+- 処理が失敗しても Scheduler 上は成功のままになる。成否はジョブの実行（`gcloud run jobs executions list`）で確認する。失敗の通知（Cloud Monitoring のアラートなど）は #253 で整備する
 
 `deploy-scheduler.yml` は、切り替えの前に次を確かめ、満たさなければ Scheduler を変更せずに失敗します（環境変数は名前だけを確かめ、値はログに出しません）。
 
 - Cloud Run ジョブ（`cloudRunJob`）が存在する
 - ジョブに `requiredEnv` の環境変数が設定されている
+- `GC_SA_SCHEDULER` に、ジョブ単位の `roles/run.invoker` が付与されている（プロジェクト単位の付与は見ないので、ジョブに付与する）
+
+更新中は Scheduler のジョブを一時停止し、OAuth だけが設定されたことを確かめてから再開します。途中で失敗した場合は一時停止のまま残るので、原因を直してワークフローを再実行します。
 
 #### 事前準備
 
@@ -336,6 +339,7 @@ supabase db push
 ```bash
 SERVICE_URL=https://<Cloud Run URL>
 
+gcloud scheduler jobs update http daily-ticket-collection --location=GC_REGION --clear-auth-token
 gcloud scheduler jobs update http daily-ticket-collection \
   --location=GC_REGION \
   --uri="${SERVICE_URL}/api/collect-tickets" \
@@ -345,6 +349,7 @@ gcloud scheduler jobs update http daily-ticket-collection \
   --oidc-service-account-email="${GC_SA_SCHEDULER}" \
   --oidc-token-audience="${SERVICE_URL}"
 
+gcloud scheduler jobs update http monthly-ticket-summary --location=GC_REGION --clear-auth-token
 gcloud scheduler jobs update http monthly-ticket-summary \
   --location=GC_REGION \
   --uri="${SERVICE_URL}/api/ticket-summary" \
@@ -358,7 +363,7 @@ gcloud scheduler jobs run daily-ticket-collection --location=GC_REGION
 gcloud logging read 'resource.type=cloud_scheduler_job AND resource.labels.job_id=daily-ticket-collection' --limit=5
 ```
 
-`GC_SA_SCHEDULER` にサービスの `roles/run.invoker` が残っている必要があります。戻した後に `deploy-scheduler.yml` が実行されると再びジョブに切り替わるので、あわせて `infrastructure/scheduler/` と `deploy-scheduler.yml` の変更を revert します。
+`GC_SA_SCHEDULER` にサービスの `roles/run.invoker` が残っている必要があります。一時停止されている場合は `gcloud scheduler jobs resume` で再開します。戻した後に `deploy-scheduler.yml` が実行されると再びジョブに切り替わるので、あわせて `infrastructure/scheduler/` と `deploy-scheduler.yml` の変更を revert します。
 
 #### 通知タイミングの設定を変えたとき
 

@@ -36,6 +36,8 @@ GitHub Secrets は、CI/CD で必要な機密情報を暗号化して保存し�
 | `GC_SA_CLOUD_RUN` | Cloud Run サービスとジョブのサービスアカウント | `deploy.yml`                         | `RUN_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                               |
 | `GC_SA_SCHEDULER` | Cloud Scheduler のサービスアカウント           | `deploy-scheduler.yml`               | `SCHEDULER_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                         |
 
+`CLOUD_RUN_URL`（Cloud Run サービスの URL）は、#250 で Scheduler がジョブを実行する構成にしてから使っていません。#250 より前の `deploy-scheduler.yml` が必須にしていたため、切り替えを revert する可能性がなくなるまで（サービスからのルート削除が安定するまで）は削除しないでください。
+
 ## セットアップ手順
 
 ### ステップ1: リポジトリ設定へ移動
