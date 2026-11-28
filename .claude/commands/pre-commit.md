@@ -16,7 +16,7 @@ description: 'CLAUDE.md の必須コマンド（fmt・型チェック・lint・�
 
 ## 2. 必須コマンド
 
-CLAUDE.md の「必須コマンド」節のコマンドを順に実行し、すべて成功させる。その節の条件付きの確認（export の変更時の `deno check tests/ scripts/`、DB を読み書きする変更の統合テスト）も行う。
+CLAUDE.md の「必須コマンド」節のコマンドを順に実行し、すべて成功させる。export を変えたときの `deno check tests/ scripts/` も、その節の条件どおりに行う。DB を読み書きする変更では `tests/integration/` に統合テストを書き、結果は PR の CI で確かめる（同じ節）。
 
 ## 3. 変更の見直し
 

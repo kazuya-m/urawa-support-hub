@@ -1,9 +1,6 @@
 ---
 description: 'オープンな GitHub Issue を優先度つきで一覧し、選んだ Issue に対して CLAUDE.md の命名規則でブランチを作って作業を始める'
-arguments:
-  - name: issue_number
-    description: '着手する GitHub Issue の番号'
-    required: false
+argument-hint: '[issue_number]'
 ---
 
 # Issue から作業を始める
@@ -34,13 +31,13 @@ gh issue list --state open --limit 30 --json number,title,labels
 
 ```
 priority/now:
-  #214 挙動上の懸念の確認と修正（親: #204）
+  #<番号> <タイトル>（親: #<親の番号>）
 priority/next:
-  #212 Playwright 抽象の全廃と scrapers / parsers の分離（依存: #249）
+  #<番号> <タイトル>（依存: #<依存先の番号>）
 priority/later:
-  #238 .dockerignore の存在しないパスを削除し、supabase/ の除外を決める
+  #<番号> <タイトル>
 
-推奨: #214（priority/now、依存なし）
+推奨: #<番号>（理由: priority/now で、依存先が完了している）
 ```
 
 番号の指定がある場合は、その Issue の本文と、親 Issue があれば親の本文も読む。
