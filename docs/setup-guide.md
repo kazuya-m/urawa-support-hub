@@ -100,12 +100,12 @@ curl -X POST 'http://localhost:8080/api/send-notification' \
 
 エンドポイント:
 
-| メソッド | パス                     | 呼び出し元              |
-| -------- | ------------------------ | ----------------------- |
-| POST     | `/api/collect-tickets`   | Cloud Scheduler（毎日） |
-| POST     | `/api/ticket-summary`    | Cloud Scheduler（毎月） |
-| POST     | `/api/send-notification` | Cloud Tasks             |
-| GET      | `/health`                | ヘルスチェック          |
+| メソッド | パス                     | 呼び出し元                                                              |
+| -------- | ------------------------ | ----------------------------------------------------------------------- |
+| POST     | `/api/collect-tickets`   | なし（#250 で削除予定。収集は Cloud Run ジョブ `collect-tickets`）      |
+| POST     | `/api/ticket-summary`    | なし（#250 で削除予定。月次サマリーは Cloud Run ジョブ `send-summary`） |
+| POST     | `/api/send-notification` | Cloud Tasks                                                             |
+| GET      | `/health`                | ヘルスチェック                                                          |
 
 動作確認用のスクリプトは `deno.json` の `demo:*`・`debug:*` タスクにあります。
 
@@ -297,45 +297,75 @@ supabase db push
 
 ### 4. Cloud Scheduler
 
-ジョブの設定は `infrastructure/scheduler/config.yaml` にあり、`main` への push で `infrastructure/scheduler/**` か `.github/workflows/deploy-scheduler.yml` に変更があると、`deploy-scheduler.yml` がジョブを作成・更新します。
+ジョブの設定は `infrastructure/scheduler/config.yaml` にあり、`main` への push で `infrastructure/scheduler/**` か `.github/workflows/deploy-scheduler.yml` に変更があると、`deploy-scheduler.yml` が Scheduler のジョブを作成・更新します。Scheduler は Cloud Run Admin API（`https://run.googleapis.com/v2/projects/PROJECT_ID/locations/GC_REGION/jobs/JOB:run`）を `GC_SA_SCHEDULER` の OAuth トークンで呼び、Cloud Run ジョブを実行します。
 
-| ジョブ                    | スケジュール（Asia/Tokyo）      | エンドポイント         | 期限   |
-| ------------------------- | ------------------------------- | ---------------------- | ------ |
-| `daily-ticket-collection` | `0 5 * * *`（毎日 05:00）       | `/api/collect-tickets` | 300 秒 |
-| `monthly-ticket-summary`  | `0 20 1 * *`（毎月 1 日 20:00） | `/api/ticket-summary`  | 120 秒 |
+| Scheduler のジョブ        | スケジュール（Asia/Tokyo）      | 実行する Cloud Run ジョブ | Scheduler の再試行 |
+| ------------------------- | ------------------------------- | ------------------------- | ------------------ |
+| `daily-ticket-collection` | `0 5 * * *`（毎日 05:00）       | `collect-tickets`         | 3 回               |
+| `monthly-ticket-summary`  | `0 20 1 * *`（毎月 1 日 20:00） | `send-summary`            | 0 回               |
 
-どちらも POST、リトライ 3 回、`GC_SA_SCHEDULER` の OIDC トークンで Cloud Run を呼び出します。
+- `jobs:run` は実行を開始した時点で成功を返すため、Scheduler の再試行の対象は「実行を開始できなかった」場合だけ。処理の失敗はジョブの再試行（`--max-retries`）で扱う
+- 月次サマリーは、API の応答が失われて Scheduler が再試行すると二重に送信されうるため、再試行しない
+- 処理が失敗しても Scheduler 上は成功のままになる。成否はジョブの実行（`gcloud run jobs executions list`）で確認する
+
+`deploy-scheduler.yml` は、切り替えの前に次を確かめ、満たさなければ Scheduler を変更せずに失敗します（環境変数は名前だけを確かめ、値はログに出しません）。
+
+- Cloud Run ジョブ（`cloudRunJob`）が存在する
+- ジョブに `requiredEnv` の環境変数が設定されている
 
 #### 事前準備
 
-- スケジューラー用サービスアカウントを作成し、Cloud Run サービスに `roles/run.invoker` を付与する（[GCP サービスアカウント権限](security/gcp-service-account-permissions.md)）
-- GitHub Secrets に `GC_SA_SCHEDULER` と `CLOUD_RUN_URL` を登録する
+- `deploy.yml` でジョブをデプロイし、環境変数を設定しておく（[2. Cloud Run](#2-cloud-run)）
+- `GC_SA_SCHEDULER` に、各ジョブの `roles/run.invoker`（`run.jobs.run` を含む）を付与する（[GCP サービスアカウント権限](security/gcp-service-account-permissions.md)）
+- GitHub Secrets に `GC_SA_SCHEDULER` を登録する
 
-#### 手動でジョブを作成する場合
+#### HTTP エンドポイントの呼び出しから切り替える（#250）
+
+1. `collect-tickets` を手動で実行し、成功することを確かめる（[ジョブの手動実行と確認](#ジョブの手動実行と確認)）
+2. `GC_SA_SCHEDULER` に、各ジョブの `roles/run.invoker` を付与する
+3. `deploy-scheduler.yml` を含む変更を `main` にマージする（05:00 と毎月 1 日 20:00 の直前は避ける）
+4. Scheduler 経由で起動できることを確かめる
+
+   ```bash
+   gcloud scheduler jobs run daily-ticket-collection --location=GC_REGION
+   gcloud run jobs executions list --job=collect-tickets --region=GC_REGION --limit=1
+   ```
+
+ジョブで不具合があり、Scheduler をサービスの HTTP エンドポイントの呼び出しに戻す場合（サービスに `/api/collect-tickets`・`/api/ticket-summary` が残っている間だけ使える）:
 
 ```bash
-gcloud scheduler jobs create http daily-ticket-collection \
+SERVICE_URL=https://<Cloud Run URL>
+
+gcloud scheduler jobs update http daily-ticket-collection \
   --location=GC_REGION \
-  --schedule="0 5 * * *" \
-  --time-zone="Asia/Tokyo" \
-  --uri="${CLOUD_RUN_URL}/api/collect-tickets" \
+  --uri="${SERVICE_URL}/api/collect-tickets" \
   --http-method=POST \
-  --headers="Content-Type=application/json" \
   --message-body='{"source":"cloud-scheduler"}' \
-  --attempt-deadline="300s" \
-  --max-retry-attempts=3 \
-  --min-backoff=30s \
-  --max-backoff=300s \
+  --attempt-deadline=300s \
   --oidc-service-account-email="${GC_SA_SCHEDULER}" \
-  --oidc-token-audience="${CLOUD_RUN_URL}"
+  --oidc-token-audience="${SERVICE_URL}"
+
+gcloud scheduler jobs update http monthly-ticket-summary \
+  --location=GC_REGION \
+  --uri="${SERVICE_URL}/api/ticket-summary" \
+  --http-method=POST \
+  --message-body='{"source":"cloud-scheduler-monthly"}' \
+  --attempt-deadline=120s \
+  --oidc-service-account-email="${GC_SA_SCHEDULER}" \
+  --oidc-token-audience="${SERVICE_URL}"
+
+gcloud scheduler jobs run daily-ticket-collection --location=GC_REGION
+gcloud logging read 'resource.type=cloud_scheduler_job AND resource.labels.job_id=daily-ticket-collection' --limit=5
 ```
+
+`GC_SA_SCHEDULER` にサービスの `roles/run.invoker` が残っている必要があります。戻した後に `deploy-scheduler.yml` が実行されると再びジョブに切り替わるので、あわせて `infrastructure/scheduler/` と `deploy-scheduler.yml` の変更を revert します。
 
 #### 通知タイミングの設定を変えたとき
 
 `NOTIFICATION_TIMING_CONFIG`（`src/domain/config/NotificationConfig.ts`）を変えると、登録済みのタスクは送信時刻が合わずに送られません。デプロイの後に収集を手動で実行し、新しい時刻のタスクを登録します（翌朝の収集を待つと、その間の通知が失われることがあります）。
 
 ```bash
-gcloud scheduler jobs run daily-ticket-collection --location=GC_REGION
+gcloud run jobs execute collect-tickets --region=GC_REGION --wait
 ```
 
 #### 確認
@@ -344,6 +374,8 @@ gcloud scheduler jobs run daily-ticket-collection --location=GC_REGION
 gcloud scheduler jobs describe daily-ticket-collection --location=GC_REGION
 gcloud scheduler jobs run daily-ticket-collection --location=GC_REGION
 gcloud logging read 'resource.type=cloud_scheduler_job' --limit=5
+gcloud run jobs executions list --job=collect-tickets --region=GC_REGION --limit=5
+gcloud logging read 'resource.type=cloud_run_job' --limit=20
 ```
 
 ## トラブルシューティング
@@ -360,9 +392,9 @@ Docker Compose から接続する場合は、`SUPABASE_URL` が `host.docker.int
 **通知タスクが作成されない**
 
 - 収集処理は 48 時間以内に送る通知だけを登録する。それより先の通知は、範囲に入った日の収集で登録される
-- `CLOUD_RUN_NOTIFICATION_URL` が未設定だと、通知の登録が失敗して収集が 500 になる（48 時間以内に送る通知がない日は登録しないので、200 のまま気づかない）
+- `CLOUD_RUN_NOTIFICATION_URL` が未設定だと、通知の登録が失敗して収集ジョブが終了コード 1 で失敗する（48 時間以内に送る通知がない日は登録しないので、成功のまま気づかない）
 - 本番では `notifications` キューが `CLOUD_TASKS_LOCATION`（または `GCP_REGION`、既定 `asia-northeast1`）に存在するか確認する
-- Cloud Run のサービスアカウントが `CLOUD_TASKS_SERVICE_ACCOUNT` として振る舞える（`iam.serviceAccounts.actAs`）か確認する
+- Cloud Run のサービスアカウント（`collect-tickets` も同じ）が `CLOUD_TASKS_SERVICE_ACCOUNT` として振る舞える（`iam.serviceAccounts.actAs`）か確認する
 
 **Google Cloud の認証**
 
