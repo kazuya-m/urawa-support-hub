@@ -6,7 +6,7 @@ import { TicketRepository } from '@/infrastructure/repositories/TicketRepository
 import { sendSummary, type SendSummaryDeps } from '@/usecases/sendSummary.ts';
 import { runJob } from './runJob.ts';
 
-export function createSendSummaryDeps(config: AppConfig): SendSummaryDeps {
+function createSendSummaryDeps(config: AppConfig): SendSummaryDeps {
   return {
     ticketRepository: new TicketRepository(getSupabaseAdminClient()),
     lineClient: new LineClient(config.line),
