@@ -27,8 +27,8 @@ Supabase Edge Functions は使っていません。下記の比較のとおり�
 
 ### Google Cloud Platform
 
-- **Google Cloud Run**: コンテナで Playwright と通知送信を実行
-- **Google Cloud Scheduler**: 日次のチケット収集と月次のサマリー送信を起動
+- **Google Cloud Run**: ジョブで収集（Playwright）と月次サマリーを、サービスで通知送信を実行（同じコンテナイメージ）
+- **Google Cloud Scheduler**: 日次のチケット収集と月次のサマリー送信のジョブを起動
 - **Google Cloud Tasks**: 販売開始前の指定時刻に通知送信エンドポイントを呼ぶ
 - **理由**: Playwright に十分なメモリと実行時間、OIDC による呼び出し元の認証、組み込みのリトライ、無料枠
 
@@ -47,7 +47,7 @@ Supabase Edge Functions は使っていません。下記の比較のとおり�
 - **実行環境**: Google Cloud Run
 - **理由**:
   - JavaScript で描画されるページを扱える
-  - Cloud Run で十分なリソース（2GB メモリ、300 秒タイムアウト）を確保できる
+  - Cloud Run ジョブで十分なリソース（2GB メモリ、600 秒タイムアウト）を確保できる
   - コンテナにブラウザを同梱してデプロイできる
 
 ### 通知サービス
@@ -88,7 +88,7 @@ Supabase Edge Functions は使っていません。下記の比較のとおり�
 | **コールドスタート**    | ~100ms                  | ~1-2 秒                  |
 | **コスト**              | 無料枠あり              | 無料枠あり               |
 
-**決定**: Playwright に必要なメモリ・実行時間を確保できる Cloud Run を採用。通知送信も同じサービスに置き、実行環境を 1 つにまとめた。
+**決定**: Playwright に必要なメモリ・実行時間を確保できる Cloud Run を採用。収集と月次サマリーは結果を待つ呼び出し元がないバッチ処理なので Cloud Run ジョブにし、Cloud Tasks から呼ばれる通知送信は Cloud Run サービスに置く。両者は同じイメージを使い、設定（メモリ・権限）だけを分ける（#250）。
 
 ### アプリケーション起動のスケジューリング
 
