@@ -1,5 +1,4 @@
 # 開発環境用Dockerfile
-# .dockerignoreを使用せず、全ファイルを含む
 # watch機能をサポート
 
 FROM denoland/deno:2.4.5
@@ -36,8 +35,7 @@ COPY deno.json deno.lock* ./
 COPY src/ ./src/
 RUN deno cache src/entrypoints/service/main.ts src/entrypoints/job/collectTickets.ts src/entrypoints/job/sendSummary.ts
 
-# 全ファイルをコピー（.dockerignoreを無視）
-# 開発環境なのでテストファイルも含む
+# .dockerignore は -f Dockerfile.dev でも適用されるため、tests/・scripts/ は docker-compose.yml のマウントで渡す
 COPY . .
 
 # Create cache directory for deno user and install Playwright browsers
