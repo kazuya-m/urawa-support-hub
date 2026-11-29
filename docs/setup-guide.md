@@ -4,12 +4,12 @@ urawa-support-hub（Google Cloud Run + Supabase）のローカル開発環境と
 
 ## 前提ツール
 
-| ツール           | 用途                                              | 備考                                                                                                                                                                                         |
-| ---------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deno             | ランタイム                                        | CI と Dockerfile は 2.4.5 に固定                                                                                                                                                             |
-| Docker / Compose | ローカル開発環境（アプリ + Cloud Tasks Emulator） | `deno task dev` で使用                                                                                                                                                                       |
-| Supabase CLI     | ローカル DB、マイグレーション                     | CI は 2.122.0 に固定。インストール方法は [Supabase CLI のドキュメント](https://supabase.com/docs/guides/local-development/cli/getting-started) を参照（`npm install -g` には対応していない） |
-| Google Cloud CLI | 本番環境の初期設定・確認                          | ローカル開発だけなら不要                                                                                                                                                                     |
+| ツール           | 用途                          | 備考                                                                                                                                                                                         |
+| ---------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deno             | ランタイム                    | CI と Dockerfile は 2.4.5 に固定                                                                                                                                                             |
+| Docker / Compose | ローカル開発環境（アプリ）    | `deno task dev` で使用                                                                                                                                                                       |
+| Supabase CLI     | ローカル DB、マイグレーション | CI は 2.122.0 に固定。インストール方法は [Supabase CLI のドキュメント](https://supabase.com/docs/guides/local-development/cli/getting-started) を参照（`npm install -g` には対応していない） |
+| Google Cloud CLI | 本番環境の初期設定・確認      | ローカル開発だけなら不要                                                                                                                                                                     |
 
 ```bash
 deno --version
@@ -50,7 +50,7 @@ cp .env.example .env
 cp .env.example .env.local
 ```
 
-`docker-compose.yml` は `SUPABASE_URL=http://host.docker.internal:54321` と `CLOUD_TASKS_EMULATOR_HOST=cloud-tasks-emulator:8123` を上書きするため、`.env.local` でこの 2 つを設定する必要はありません。
+`docker-compose.yml` は `SUPABASE_URL=http://host.docker.internal:54321` を上書きするため、`.env.local` で設定する必要はありません。
 
 アプリが読む環境変数:
 
@@ -64,19 +64,16 @@ cp .env.example .env.local
 | `CLOUD_TASKS_LOCATION`        |      | Cloud Tasks のロケーション。未設定時は `GCP_REGION`、それもなければ `asia-northeast1` |
 | `CLOUD_TASKS_SERVICE_ACCOUNT` | ✅   | Cloud Tasks が通知エンドポイントを呼ぶときの OIDC トークン用サービスアカウント        |
 | `CLOUD_RUN_NOTIFICATION_URL`  | ✅   | 通知送信エンドポイントの完全な URL（`https://<Cloud Run URL>/api/send-notification`） |
-| `CLOUD_TASKS_EMULATOR_HOST`   |      | 設定すると Cloud Tasks Emulator に接続する（`NODE_ENV=production` のときは無視）      |
 | `CLOUD_TASKS_DEBUG`           |      | `true` で Cloud Tasks のデバッグログを出力                                            |
 | `NODE_ENV`                    |      | `production` で本番動作。本番は `Dockerfile` で設定済み                               |
 | `PORT`                        |      | 待ち受けポート（既定 8080）                                                           |
 
 キュー名は `notifications` でコードに固定されています（`src/config/app-config.ts`）。
 
-**Cloud Tasks Emulator の制約**: `docker-compose.yml` のエミュレーターは起動時にキュー `projects/dev-project/locations/asia-northeast1/queues/notification-queue` を作成しますが、アプリは `GC_PROJECT_ID`・ロケーション・`notifications` からキューのパスを組み立てます。名前が一致しないため、そのままではエミュレーター上のキューにタスクを登録できません。
-
 ### 3. アプリケーションの起動
 
 ```bash
-# Docker Compose（アプリ + Cloud Tasks Emulator、--watch 付き）
+# Docker Compose（アプリ、--watch 付き）
 deno task dev
 deno task dev:logs
 deno task dev:down
@@ -85,10 +82,9 @@ deno task dev:down
 deno task dev:local
 ```
 
-| サービス             | ポート |
-| -------------------- | ------ |
-| アプリケーション     | 8080   |
-| Cloud Tasks Emulator | 8123   |
+| サービス         | ポート |
+| ---------------- | ------ |
+| アプリケーション | 8080   |
 
 ### 4. 動作確認
 
