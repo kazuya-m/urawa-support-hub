@@ -4,7 +4,6 @@ export interface CloudTasksConfig {
   queueName: string;
   enableDebugLogs: boolean;
   nodeEnv: string;
-  emulatorHost?: string;
   serviceAccountEmail?: string;
 }
 
@@ -40,7 +39,6 @@ export const getAppConfig = (): AppConfig => ({
     queueName: 'notifications',
     enableDebugLogs: Deno.env.get('CLOUD_TASKS_DEBUG') === 'true',
     nodeEnv: Deno.env.get('NODE_ENV') || 'development',
-    emulatorHost: Deno.env.get('CLOUD_TASKS_EMULATOR_HOST'),
     serviceAccountEmail: Deno.env.get('CLOUD_TASKS_SERVICE_ACCOUNT'),
   },
   line: {
