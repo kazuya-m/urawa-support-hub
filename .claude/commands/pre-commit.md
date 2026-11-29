@@ -32,7 +32,7 @@ git diff
 CLAUDE.md の「ブランチ・コミット・PR」節に従い、論理的な変更 1 つにつき 1 つのコミットにする。
 
 - 良い例: `findByStatusIn で Supabase がデータを返さない応答を DatabaseError にする #214`
-- 良い例: `Cloud Tasks エミュレーターのキュー名とプロジェクト ID をコードに揃える #234`
+- 良い例: `deno.json から存在しない supabase/functions/ への参照を削除する #234`
 - 悪い例: `チケット管理をまとめて実装`
 
 ```bash
