@@ -14,7 +14,6 @@ import { runJob } from './runJob.ts';
 
 function createCollectTicketsDeps(config: AppConfig): CollectTicketsDeps {
   const supabaseClient = getSupabaseAdminClient();
-  const cloudTasksClient = new CloudTasksClient(config.cloudTasks);
 
   // スクレイピングサービス間でブラウザを共有すると並行実行で競合するため、サイトごとに分ける
   const scrapingServices = [
@@ -25,10 +24,12 @@ function createCollectTicketsDeps(config: AppConfig): CollectTicketsDeps {
   return {
     ticketCollectionService: new TicketCollectionService(scrapingServices),
     ticketRepository: new TicketRepository(supabaseClient),
-    notificationSchedulerService: new NotificationSchedulerService(
-      cloudTasksClient,
-      config.notificationUrl,
-    ),
+    notificationSchedulerService: config.cloudTasks
+      ? new NotificationSchedulerService(
+        new CloudTasksClient(config.cloudTasks),
+        config.notificationUrl,
+      )
+      : null,
     now: () => new Date(),
   };
 }

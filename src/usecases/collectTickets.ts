@@ -36,6 +36,7 @@ export interface NotificationSchedulingSummary {
   created: number;
   alreadyExists: number;
   failed: number;
+  notScheduled: number;
 }
 
 export interface CollectTicketsDeps {
@@ -44,7 +45,7 @@ export interface CollectTicketsDeps {
     TicketRepository,
     'findByIds' | 'upsertMany' | 'upsert' | 'findByStatusIn'
   >;
-  notificationSchedulerService: Pick<NotificationSchedulerService, 'scheduleNotification'>;
+  notificationSchedulerService: Pick<NotificationSchedulerService, 'scheduleNotification'> | null;
   now: () => Date;
 }
 
@@ -53,6 +54,13 @@ export async function collectTickets(
 ): Promise<TicketCollectionResult> {
   const startTime = Date.now();
   const sessionId = crypto.randomUUID();
+
+  if (!deps.notificationSchedulerService) {
+    CloudLogger.warning('Notification scheduling is disabled outside Cloud Run jobs', {
+      category: LogCategory.NOTIFICATION,
+      context: { sessionId },
+    });
+  }
 
   try {
     await scheduleUpcomingNotifications(deps, sessionId, 'before_collection');
@@ -288,12 +296,22 @@ async function scheduleUpcomingNotifications(
 ): Promise<NotificationSchedulingSummary> {
   const tickets = await deps.ticketRepository.findByStatusIn(['before_sale']);
   const upcoming = listUpcomingNotifications(tickets, deps.now());
-  const summary: NotificationSchedulingSummary = { created: 0, alreadyExists: 0, failed: 0 };
+  const summary: NotificationSchedulingSummary = {
+    created: 0,
+    alreadyExists: 0,
+    failed: 0,
+    notScheduled: 0,
+  };
+  const scheduler = deps.notificationSchedulerService;
 
   for (const notification of upcoming) {
     if (notification.notificationTime.getTime() <= deps.now().getTime()) continue;
+    if (!scheduler) {
+      summary.notScheduled++;
+      continue;
+    }
     try {
-      const result = await deps.notificationSchedulerService.scheduleNotification(notification);
+      const result = await scheduler.scheduleNotification(notification);
       if (result === 'created') summary.created++;
       else summary.alreadyExists++;
     } catch (error) {
@@ -316,7 +334,7 @@ async function scheduleUpcomingNotifications(
   }
 
   CloudLogger.info(
-    `Notifications scheduled (${stage}): ${summary.created} created, ${summary.alreadyExists} already existed, ${summary.failed} failed`,
+    `Notifications scheduled (${stage}): ${summary.created} created, ${summary.alreadyExists} already existed, ${summary.failed} failed, ${summary.notScheduled} not scheduled`,
     {
       category: LogCategory.NOTIFICATION,
       context: { sessionId, stage },
