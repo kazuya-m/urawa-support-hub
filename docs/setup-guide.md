@@ -264,7 +264,7 @@ gcloud run jobs describe collect-tickets --region=GC_REGION \
   --format='yaml(spec.template.spec.template.spec.containers[0].env)'
 ```
 
-`NODE_ENV=production` と `PORT=8080` は `Dockerfile` で設定されています。
+`NODE_ENV=production` と `PORT=8080` は `Dockerfile` の `ENV` で設定されています。ジョブも同じイメージを使い、`--args` で上書きするのは CMD だけなので、サービスと両ジョブのどちらにも設定は不要です。
 
 #### ジョブの手動実行と確認
 
