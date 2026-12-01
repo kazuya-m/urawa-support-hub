@@ -1,4 +1,5 @@
 ---
+name: pre-commit
 description: 'CLAUDE.md の必須コマンド（fmt・型チェック・lint・テスト）を実行し、変更を論理単位に分けてコミットする'
 ---
 
