@@ -141,6 +141,8 @@ Supabase CLI でローカル Supabase を起動し、フォーマット確認 �
 
 **トリガー**: `main` への push、手動実行
 
+実行は 1 つずつ順番に行います（並行すると、古いコミットのデプロイが後から終わって新しいデプロイを上書きしうるため）。待っている実行があるときに次の実行が来ると、待っていた方は取り消されます。`deploy-scheduler.yml` も同じですが、グループは別です（共有すると、互いの待っている実行を取り消すため）。
+
 1. **認証**: Workload Identity Federation で `GC_SA_CICD` として認証
 2. **Docker ビルド**: Playwright 依存関係を含むイメージをビルド（サービスとジョブで同じイメージを使う）
 3. **レジストリ push**: `GC_REGION-docker.pkg.dev/GC_PROJECT_ID/urawa-support-hub/app` に push
