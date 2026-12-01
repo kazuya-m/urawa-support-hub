@@ -178,12 +178,6 @@ gcloud artifacts repositories create urawa-support-hub \
   --repository-format=docker \
   --location=GC_REGION
 
-# 古いイメージを削除するクリーンアップポリシー（後述）
-gcloud artifacts repositories set-cleanup-policies urawa-support-hub \
-  --location=GC_REGION \
-  --policy=infrastructure/artifact-registry/cleanup-policy.json \
-  --no-dry-run
-
 # Cloud Tasks キュー（名前はコードに固定）
 gcloud tasks queues create notifications --location=GC_REGION \
   --min-backoff=20s --max-backoff=300s --max-doublings=4 \
@@ -195,17 +189,6 @@ gcloud tasks queues create notifications --location=GC_REGION \
 read -rs VALUE && printf '%s' "$VALUE" | gcloud secrets create SUPABASE_SERVICE_ROLE_KEY --data-file=- && unset VALUE
 read -rs VALUE && printf '%s' "$VALUE" | gcloud secrets create LINE_CHANNEL_ACCESS_TOKEN --data-file=- && unset VALUE
 ```
-
-古いイメージの削除は、`deploy.yml` ではなく Artifact Registry のクリーンアップポリシーが行います。定義は `infrastructure/artifact-registry/cleanup-policy.json` です。CI では適用されないので、ファイルを変えたら上の `set-cleanup-policies` を実行し、反映されたことを確かめます。
-
-```bash
-gcloud artifacts repositories list-cleanup-policies urawa-support-hub --location=GC_REGION
-```
-
-- 1 回のビルドで、タグ付きのイメージインデックス 1 つと、その子の manifest（イメージ本体と BuildKit の attestation）が push されます。保持する数は manifest 単位で数えるので、残るのはおよそ 3 ビルド分です。イメージでロールバックできるのはその範囲までです
-- 今デプロイしているイメージは常に最新のビルドなので、Keep の対象に入ります（Keep は Delete より優先されます）
-- Delete に経過時間の条件を付けているのは、直近のビルドを確実に残すためです
-- `--no-dry-run` を省くと、それまでの dry-run の設定が引き継がれます
 
 Cloud Tasks のキューは、タスクの実行先（`/api/send-notification`）が 2xx 以外を返すとリトライします。送信処理は再試行してよい失敗だけを 500 にします（503・429 はキュー全体の配信を絞る合図として扱われるため使わない）。
 
@@ -251,6 +234,23 @@ Secret Manager に登録する値と、Cloud Run に設定する `SUPABASE_URL` 
 | `LINE_CHANNEL_ACCESS_TOKEN` | LINE Developers コンソールのチャンネル → **Messaging API** タブのチャンネルアクセストークン |
 
 サービスアカウントと必要な権限は [GCP サービスアカウント権限](security/gcp-service-account-permissions.md)、GitHub Actions からの認証（Workload Identity Federation）と GitHub Secrets は [GitHub Secrets設定](github-secrets-setup.md) を参照してください。
+
+#### Artifact Registry のクリーンアップポリシー
+
+古いイメージの削除は、`deploy.yml` ではなく Artifact Registry のクリーンアップポリシーが行います。定義は `infrastructure/artifact-registry/cleanup-policy.json` です。CI では適用されないので、リポジトリを作ったときと、ファイルを変えたときに、リポジトリ直下で次を実行します。
+
+```bash
+gcloud artifacts repositories set-cleanup-policies urawa-support-hub \
+  --location=GC_REGION \
+  --policy=infrastructure/artifact-registry/cleanup-policy.json \
+  --no-dry-run
+gcloud artifacts repositories list-cleanup-policies urawa-support-hub --location=GC_REGION
+```
+
+- 1 回のビルドで、タグ付きのイメージインデックス 1 つと、その子の manifest（イメージ本体と BuildKit の attestation）が push されます。Keep の保持数は manifest 単位で数えるので、残るビルドの数は保持数のおよそ 3 分の 1 です
+- Keep は Delete より優先されます。Keep から外れても、Delete の経過時間に達するまでは残ります
+- デプロイしているイメージが守られるのは、それが直近のビルドである間だけです。デプロイの失敗が続いたときや、手動で古いリビジョンに戻したときは、Keep から外れ、経過時間に達すると削除されます
+- `--no-dry-run` を省くと、それまでの dry-run の設定が引き継がれます
 
 ### 2. Cloud Run
 
