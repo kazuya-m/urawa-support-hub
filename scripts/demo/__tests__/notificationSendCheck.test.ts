@@ -4,6 +4,8 @@ import { isWithinSendWindow } from '@/domain/notification.ts';
 import {
   buildTestSaleStartDate,
   isLocalSupabaseUrl,
+  isWellFormedChannelToken,
+  parsePort,
   resolveSupabaseTarget,
 } from '../notificationSendCheck.ts';
 
@@ -70,4 +72,23 @@ Deno.test('buildTestSaleStartDate keeps every notification type sendable for fiv
       }
     }
   }
+});
+
+Deno.test('isWellFormedChannelToken rejects characters that cannot go into a header', () => {
+  assert(isWellFormedChannelToken('abcDEF012+/=._-'));
+  assert(!isWellFormedChannelToken(''));
+  assert(!isWellFormedChannelToken('abc\ndef'));
+  assert(!isWellFormedChannelToken('abc def'));
+  assert(!isWellFormedChannelToken('abc\u0000'));
+});
+
+Deno.test('parsePort accepts only plain decimal port numbers', () => {
+  assertEquals(parsePort('8090'), 8090);
+  assertEquals(parsePort('65535'), 65535);
+  assertEquals(parsePort('65536'), null);
+  assertEquals(parsePort('0'), null);
+  assertEquals(parsePort('0x1f90'), null);
+  assertEquals(parsePort('1e3'), null);
+  assertEquals(parsePort(' 8090'), null);
+  assertEquals(parsePort(undefined), null);
 });

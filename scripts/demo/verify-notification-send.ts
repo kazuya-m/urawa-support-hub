@@ -12,6 +12,8 @@ import { LineClient, type LineMessage } from '@/infrastructure/clients/LineClien
 import { formatJST } from '@/shared/utils/datetime.ts';
 import {
   buildTestSaleStartDate,
+  isWellFormedChannelToken,
+  parsePort,
   resolveSupabaseTarget,
   type SupabaseTarget,
 } from './notificationSendCheck.ts';
@@ -21,18 +23,26 @@ const DEFAULT_PORT = 8090;
 const SERVICE_NET_ALLOWLIST = '0.0.0.0,127.0.0.1,localhost,api.line.me';
 const HEALTH_TIMEOUT_MS = 180_000;
 const REQUEST_TIMEOUT_MS = 60_000;
-const REPO_ROOT = new URL('../../', import.meta.url).pathname;
+const REPO_ROOT = decodeURIComponent(new URL('../../', import.meta.url).pathname);
+const STOP_SIGNALS: Deno.Signal[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 const USAGE = `使い方:
   deno task demo:verify-send [--type day_before|hour_before|minutes_before] [--port <番号>]
   deno task demo:verify-send cleanup
+  deno task demo:verify-send --help
+
+オプション:
+  --type  通知タイプ（既定 ${NOTIFICATION_TYPES.HOUR_BEFORE}）
+  --port  サービスの待ち受けポート（既定 ${DEFAULT_PORT}）
+
+cleanup は、試合名が ${TEST_MATCH_NAME_PREFIX} で始まるテスト用チケットを削除する
 
 必要な環境変数:
   LINE_TEST_CHANNEL_ACCESS_TOKEN  LINE のテスト用チャネルのトークン（シェルの環境変数だけから読む）
   SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY  ローカルの Supabase（シェル、なければ .env）`;
 
 interface Options {
-  command: 'run' | 'cleanup';
+  command: 'run' | 'cleanup' | 'help';
   notificationType: NotificationType;
   port: number;
 }
@@ -64,20 +74,22 @@ function parseOptions(args: string[]): Options | string {
     notificationType: NOTIFICATION_TYPES.HOUR_BEFORE,
     port: DEFAULT_PORT,
   };
+  if (args.includes('--help')) return { ...options, command: 'help' };
+  if (args[0] === 'cleanup') {
+    return args.length === 1
+      ? { ...options, command: 'cleanup' }
+      : 'cleanup には引数を付けられません';
+  }
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === 'cleanup' && i === 0) {
-      options.command = 'cleanup';
-    } else if (arg === '--type') {
+    if (arg === '--type') {
       const value = args[++i];
-      if (!isValidNotificationType(value)) return `--type が不正です: ${value}`;
+      if (!isValidNotificationType(value)) return `--type が不正です: ${value ?? '（値なし）'}`;
       options.notificationType = value;
     } else if (arg === '--port') {
-      const value = Number(args[++i]);
-      if (!Number.isInteger(value) || value <= 0 || value > 65535) {
-        return `--port が不正です: ${args[i]}`;
-      }
-      options.port = value;
+      const port = parsePort(args[++i]);
+      if (port === null) return `--port が不正です: ${args[i] ?? '（値なし）'}`;
+      options.port = port;
     } else {
       return `不明な引数です: ${arg}`;
     }
@@ -122,7 +134,7 @@ async function fetchBotInfo(
     return { displayName: String(body.displayName), basicId: String(body.basicId) };
   } catch (error) {
     return `LINE のチャネル情報を取得できませんでした: ${
-      error instanceof Error ? error.message : String(error)
+      error instanceof Error ? error.name : 'unknown'
     }`;
   }
 }
@@ -188,11 +200,16 @@ function startService(
   }).spawn();
 }
 
-async function waitForHealth(child: Deno.ChildProcess, port: number): Promise<void> {
+async function waitForHealth(
+  child: Deno.ChildProcess,
+  port: number,
+  signal: AbortSignal,
+): Promise<void> {
   let exited = false;
   child.status.then(() => exited = true, () => exited = true);
   const deadline = Date.now() + HEALTH_TIMEOUT_MS;
   while (Date.now() < deadline) {
+    signal.throwIfAborted();
     if (exited) throw new Error('サービスが起動中に終了しました');
     if (await respondsOnHealth(port)) return;
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -246,6 +263,7 @@ async function runVerification(
   client: SupabaseClient,
   lineToken: string,
   registerCleanup: (task: () => Promise<void>) => void,
+  signal: AbortSignal,
 ): Promise<Check[]> {
   if (await respondsOnPort(options.port)) {
     throw new Error(`ポート ${options.port} で既に何かが応答しています。--port で変えてください`);
@@ -257,7 +275,8 @@ async function runVerification(
     killQuietly(child);
     await child.status;
   });
-  await waitForHealth(child, options.port);
+  await waitForHealth(child, options.port, signal);
+  signal.throwIfAborted();
 
   const now = new Date();
   const saleStartDate = buildTestSaleStartDate(now);
@@ -282,8 +301,10 @@ async function runVerification(
     saleStatus: 'before_sale',
     scrapedAt: now,
   });
+  signal.throwIfAborted();
   registerCleanup(() => deleteTicket(client, ticket.id));
   await new TicketRepository(client).upsert(ticket);
+  signal.throwIfAborted();
   console.log(
     `テスト用チケット ${ticket.id} を作成しました（販売開始 ${
       formatJST(saleStartDate, 'yyyy/MM/dd HH:mm')
@@ -297,6 +318,7 @@ async function runVerification(
   };
   const checks: Check[] = [];
 
+  signal.throwIfAborted();
   const first = await postSendNotification(options.port, payload);
   checks.push({
     label: '1 回目: 200 で outcome が sent',
@@ -324,6 +346,7 @@ async function runVerification(
     detail: row ? `status=${row.status} id(X-Line-Retry-Key)=${row.id}` : '行なし',
   });
 
+  signal.throwIfAborted();
   const second = await postSendNotification(options.port, payload);
   checks.push({
     label: '2 回目: 200 で outcome が skipped / already_sent',
@@ -343,6 +366,7 @@ async function runVerification(
     detail: `${rowsAfterSecond.length} 件`,
   });
 
+  signal.throwIfAborted();
   if (first.body.outcome?.kind === 'sent' && row?.message) {
     const result = await new LineClient({ channelAccessToken: lineToken })
       .broadcastWithRetryKey(row.message, row.id);
@@ -363,6 +387,10 @@ async function main(): Promise<number> {
   if (typeof options === 'string') {
     console.error(`${options}\n\n${USAGE}`);
     return 1;
+  }
+  if (options.command === 'help') {
+    console.log(USAGE);
+    return 0;
   }
 
   const dotenv = await load({ export: false }).catch(() => ({} as Record<string, string>));
@@ -391,6 +419,12 @@ async function main(): Promise<number> {
     );
     return 1;
   }
+  if (!isWellFormedChannelToken(lineToken)) {
+    console.error(
+      'LINE_TEST_CHANNEL_ACCESS_TOKEN に使えない文字（空白・改行など）が含まれています。何もせずに終了します',
+    );
+    return 1;
+  }
   if (
     lineToken === Deno.env.get('LINE_CHANNEL_ACCESS_TOKEN') ||
     lineToken === dotenv.LINE_CHANNEL_ACCESS_TOKEN
@@ -416,23 +450,12 @@ async function main(): Promise<number> {
   }
 
   const cleanupTasks: (() => Promise<void>)[] = [];
-  let cleanedUp = false;
-  const cleanup = async () => {
-    if (cleanedUp) return;
-    cleanedUp = true;
-    for (const task of cleanupTasks.reverse()) {
-      try {
-        await task();
-      } catch (error) {
-        console.error(error instanceof Error ? error.message : String(error));
-      }
-    }
-  };
-  const onInterrupt = () => {
+  const abort = new AbortController();
+  const onStop = () => {
     console.error('中断します。後片付けをしています');
-    cleanup().finally(() => Deno.exit(130));
+    abort.abort();
   };
-  Deno.addSignalListener('SIGINT', onInterrupt);
+  for (const stopSignal of STOP_SIGNALS) Deno.addSignalListener(stopSignal, onStop);
 
   try {
     const checks = await runVerification(
@@ -441,6 +464,7 @@ async function main(): Promise<number> {
       client,
       lineToken,
       (task) => cleanupTasks.push(task),
+      abort.signal,
     );
     console.log('\n結果:');
     for (const check of checks) {
@@ -451,15 +475,36 @@ async function main(): Promise<number> {
     console.log('\nLINE のテスト用チャネルに通知が 1 通だけ届いたことを目で確かめてください');
     return checks.every((check) => check.ok) ? 0 : 1;
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    return 1;
+    console.error(abort.signal.aborted ? '中断しました' : errorMessage(error));
+    return abort.signal.aborted ? 130 : 1;
   } finally {
-    await cleanup();
-    Deno.removeSignalListener('SIGINT', onInterrupt);
-    console.log('後片付けが終わりました');
+    let failures = 0;
+    for (const task of cleanupTasks.reverse()) {
+      try {
+        await task();
+      } catch (error) {
+        failures++;
+        console.error(errorMessage(error));
+      }
+    }
+    for (const stopSignal of STOP_SIGNALS) Deno.removeSignalListener(stopSignal, onStop);
+    console.log(
+      failures === 0
+        ? '後片付けが終わりました'
+        : `後片付けに ${failures} 件失敗しました。deno task demo:verify-send cleanup を実行してください`,
+    );
   }
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 if (import.meta.main) {
-  Deno.exit(await main());
+  try {
+    Deno.exit(await main());
+  } catch (error) {
+    console.error(errorMessage(error));
+    Deno.exit(1);
+  }
 }

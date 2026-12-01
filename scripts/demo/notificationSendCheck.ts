@@ -1,4 +1,6 @@
 const LOCAL_HOSTNAMES = ['127.0.0.1', 'localhost'];
+const CHANNEL_TOKEN_PATTERN = /^[A-Za-z0-9+/=._-]+$/;
+const PORT_PATTERN = /^[1-9][0-9]{0,4}$/;
 
 export const SALE_START_LEAD_MS = 10 * 60 * 1000;
 
@@ -49,4 +51,14 @@ export function resolveSupabaseTarget(
 export function buildTestSaleStartDate(now: Date): Date {
   const flooredToMinute = Math.floor(now.getTime() / 60_000) * 60_000;
   return new Date(flooredToMinute + SALE_START_LEAD_MS);
+}
+
+export function isWellFormedChannelToken(token: string): boolean {
+  return CHANNEL_TOKEN_PATTERN.test(token);
+}
+
+export function parsePort(value: string | undefined): number | null {
+  if (value === undefined || !PORT_PATTERN.test(value)) return null;
+  const port = Number(value);
+  return port <= 65535 ? port : null;
 }
