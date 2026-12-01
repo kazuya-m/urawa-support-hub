@@ -148,7 +148,6 @@ Supabase CLI でローカル Supabase を起動し、フォーマット確認 �
 3. **レジストリ push**: `GC_REGION-docker.pkg.dev/GC_PROJECT_ID/urawa-support-hub/app` に push
 4. **Cloud Run デプロイ**: サービス `urawa-support-hub` をデプロイ（Secret Manager の `SUPABASE_SERVICE_ROLE_KEY`・`LINE_CHANNEL_ACCESS_TOKEN` を環境変数として注入。設定値は `deploy.yml` を参照）
 5. **Cloud Run ジョブのデプロイ**: 同じイメージからジョブ `collect-tickets`・`send-summary` をデプロイ（CMD を `--args` で上書きして `src/entrypoints/job/` の入口を起動。設定値は `deploy.yml` を参照）
-6. **クリーンアップ**: 最新 2 つを残して古いイメージを削除（ジョブのデプロイまでが成功したときだけ実行）
 
 ### 3. Cloud Scheduler デプロイ（`.github/workflows/deploy-scheduler.yml`）
 
@@ -210,7 +209,7 @@ env:
    - Workload Identity プールでこのリポジトリが許可されているか（属性マッピング・条件）
 
 3. **Artifact Registry の権限エラー**
-   - `GC_SA_CICD` に Artifact Registry への書き込み・削除権限があるか
+   - `GC_SA_CICD` に Artifact Registry への書き込み権限があるか
    - Artifact Registry にリポジトリ `urawa-support-hub` が存在するか
 
 4. **Cloud Run デプロイ失敗**
