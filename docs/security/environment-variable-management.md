@@ -15,7 +15,7 @@ urawa-support-hub の環境変数と機密情報の管理方法です。変数�
 
 ### 2. 非機密の設定
 
-`SUPABASE_URL`、`GC_PROJECT_ID`、`CLOUD_TASKS_LOCATION`、`CLOUD_TASKS_SERVICE_ACCOUNT`、`CLOUD_RUN_NOTIFICATION_URL`、`CLOUD_TASKS_EMULATOR_HOST`、`CLOUD_TASKS_DEBUG`、`NODE_ENV`、`PORT`。
+`SUPABASE_URL`、`GC_PROJECT_ID`、`CLOUD_TASKS_LOCATION`、`CLOUD_TASKS_SERVICE_ACCOUNT`、`CLOUD_RUN_NOTIFICATION_URL`、`CLOUD_TASKS_DEBUG`、`NODE_ENV`、`PORT`。
 
 ## 保存場所
 
@@ -87,7 +87,7 @@ GCP へのアクセスは Workload Identity Federation（GitHub Actions）と Cl
 **環境変数が読み込まれない**
 
 - `deno task dev:local` は `.env`、`deno task dev` は `.env.local` を読む。編集したファイルが正しいか確認する
-- Docker Compose では `SUPABASE_URL` と `CLOUD_TASKS_EMULATOR_HOST` が `docker-compose.yml` で上書きされる
+- Docker Compose では `SUPABASE_URL` が `docker-compose.yml` で上書きされる
 
 **ファイル権限**
 

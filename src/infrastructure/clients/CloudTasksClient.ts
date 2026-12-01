@@ -42,31 +42,9 @@ export class CloudTasksClient {
       throw new Error('GOOGLE_CLOUD_PROJECT or GCP_PROJECT_ID environment variable is required');
     }
 
-    // エミュレーター接続設定（開発環境のみ）
-    const emulatorHost = this.config.emulatorHost;
     const isProduction = this.config.nodeEnv === 'production';
-    const shouldUseEmulator = emulatorHost && !isProduction;
 
-    const clientOptions: { fallback?: 'rest'; apiEndpoint?: string } = {
-      fallback: 'rest' as const,
-    };
-
-    if (shouldUseEmulator) {
-      // 開発環境: エミュレーターに接続
-      clientOptions.apiEndpoint = `http://${emulatorHost}`;
-      CloudLogger.info('CloudTasks client using emulator', {
-        category: LogCategory.CLOUD_TASKS,
-        context: {
-          stage: 'initialization',
-        },
-        metadata: {
-          emulatorHost,
-          queueName: this.config.queueName,
-        },
-      });
-    }
-
-    this.client = new GoogleCloudTasksClient(clientOptions);
+    this.client = new GoogleCloudTasksClient({ fallback: 'rest' });
 
     // 認証情報のテスト（本番環境のみ）
     if (isProduction) {
@@ -81,7 +59,6 @@ export class CloudTasksClient {
         },
         metadata: {
           queueName: this.config.queueName,
-          usingEmulator: shouldUseEmulator,
           isProduction,
         },
       });
