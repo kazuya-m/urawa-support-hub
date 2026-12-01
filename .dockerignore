@@ -18,13 +18,6 @@ README.md
 **/__tests__/
 **/*.test.ts
 
-# Supabase local development
-supabase/.temp/
-supabase/functions/_shared/
-
-# Other cloud services (not needed for scraping service)
-src/cloud-run/webhook-service/
-
 # OS files
 .DS_Store
 Thumbs.db
@@ -34,6 +27,7 @@ tests/
 scripts/
 hooks/
 /infrastructure/
+supabase/
 .github/
 .claude/
 
