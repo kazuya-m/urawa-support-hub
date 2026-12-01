@@ -29,7 +29,6 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:restart": "supabase stop && supabase start",
-    "db:functions": "supabase functions serve --debug",
     "db:reset": "supabase db reset",
     "test": "deno test --allow-env --allow-net=127.0.0.1 --coverage=coverage",
     "test:unit": "deno test src/ --coverage=coverage",
@@ -49,8 +48,7 @@
     "debug:db-tickets": "deno run --allow-env --allow-net --allow-read scripts/debug/check-tickets-db.ts"
   },
   "lint": {
-    "include": ["src/", "supabase/functions/"],
-    "exclude": ["supabase/functions/_shared/"]
+    "include": ["src/"]
   },
   "fmt": {
     "useTabs": false,

@@ -1,154 +1,69 @@
 ---
-description: 'Custom command to create GitHub Pull Requests following CLAUDE.md rules. Supports Japanese titles, automatic issue linking, and proper PR creation with test plans'
+description: 'CLAUDE.md の規則（日本語のタイトル、Issue の自動クローズ、Stacked PR）に従って GitHub の Pull Request を作る'
 ---
 
-# Create GitHub Pull Request Command
+# Pull Request を作る
 
-Custom slash command to create GitHub pull requests following CLAUDE.md conventions for proper PR
-creation.
+応答はすべて日本語で行う。
 
-## Execution Steps
-
-### 1. Check Current Status
+## 1. 事前確認
 
 ```bash
-git status
-git diff
-git log --oneline -10
-```
-
-### 2. Check Branch and Remote Status
-
-```bash
-git branch -a
-git remote -v
-```
-
-### 3. Analyze Changes
-
-Check differences between current branch and `main`:
-
-```bash
+git status                 # 未コミットの変更がないこと
+git branch --show-current  # feature/#<番号>_<説明> または fix/#<番号>_<説明>
+git log --oneline main..HEAD
 git diff main...HEAD
 ```
 
-### 4. Create Pull Request
+- CLAUDE.md の「必須コマンド」節のコマンドがすべて通っていること
+- 差分に秘密情報や本番の値（GCP プロジェクト ID など）が含まれていないこと
+- 差分が Issue の範囲に収まっていること
 
-Create PR with the following command:
+ブランチがリモートにない場合は push する。
 
 ```bash
-gh pr create --title "<Japanese-title> #<issue-number>" --body "$(cat <<'EOF'
+git push -u origin "$(git branch --show-current)"
+```
+
+## 2. PR を作る
+
+タイトルと本文は、CLAUDE.md の「ブランチ・コミット・PR」節に従う（日本語、タイトル末尾の `#<番号>`、本文の `Closes #<番号>`）。リポジトリに PR テンプレートがあれば、その見出しに従う。
+
+```bash
+gh pr create --base main --title "<変更内容> #<番号>" --body "$(cat <<'EOF'
+Closes #<番号>
+
 ## 概要
 
-- Implementation overview
+- 何を、なぜ変えたか
 
-## 実装内容
+## 判断した点
 
-- Detailed changes
-- Implemented features or fixed issues
+- 選ばなかった案と、その理由
 
-## テスト計画
+## 保留事項
 
-- [ ] Execution verified
-- [ ] Type check verified
-- [ ] Lint check verified
+- この PR で扱わなかったことと、その扱い先
 
-Closes #<issue-number>
+## #215 で追従するドキュメント
+
+- この変更で古くなった設計ドキュメントの箇所（なければ節ごと省く）
+
+## テスト
+
+- [x] CLAUDE.md の必須コマンド
+- [ ] CI の統合テスト（DB を読み書きする変更の場合）
 EOF
 )"
 ```
 
-## PR Creation Requirements
+- Issue の完了条件で満たせなかったものは、保留事項に理由と扱い先を書く
 
-### 🎯 Mandatory Requirements (CLAUDE.md Compliance)
+## 3. Stacked PR（依存関係のある作業）
 
-#### Title Requirements
+1 つの Issue を複数 PR に分ける場合や、依存関係のある Issue を続けて対応する場合は、`gh pr create` ではなく、CLAUDE.md の「Stacked PR」節の手順（`gh stack submit` など）で PR を作る。`gh stack` を実行できない環境での扱いも、同じ節に従う。
 
-- **Language**: Use Japanese
-- **Format**: `<implementation-content> #<issue-number>`
-- **Example**: `pre-commitフック実装（Denoネイティブ）#6`
+## 4. 作成後
 
-#### Description Requirements
-
-- **Language**: Write in Japanese
-- **Auto-close**: Must include `Closes #<issue-number>`
-- **Alternative keywords**: `Fixes #<issue-number>`, `Resolves #<issue-number>` also available
-
-#### Description Structure
-
-```markdown
-## 概要
-
-- Implementation overview
-
-## 実装内容
-
-- Detailed changes
-
-## テスト計画
-
-- Checklist of verified items
-
-Closes #<issue-number>
-```
-
-**important** Do NOT include "Generate With Claude"
-
-### 🔍 Pre-check Items
-
-1. **Working Tree Status Check**
-   - Committed changes exist
-   - No uncommitted changes
-
-2. **Branch Naming Convention Check**
-   - `feature/#<issue-number>_<description>`
-   - `fix/#<issue-number>_<description>`
-
-3. **Security Check** 🛡️
-   - No API keys, tokens, or secrets in code
-   - No hardcoded passwords or credentials
-   - No sensitive configuration data exposed
-   - Environment variables properly used for sensitive data
-   - Database connection strings not exposed
-
-4. **Remote Branch Status Check**
-   - Branch exists on remote (user should push if needed)
-   - Latest changes are available for PR creation
-
-### 📝 Post-PR Creation Check
-
-1. **GitHub Verification**
-   - Confirm PR creation
-   - Verify automatic issue linking
-   - Set labels and reviewers
-
-2. **Get PR URL**
-   - Retrieve created PR URL and present to user
-
-## Usage Examples
-
-### Basic Usage
-
-```bash
-# Current branch: feature/#21_update-architecture-docs
-# Target issue: #21
-
-gh pr create --title "アーキテクチャドキュメント更新とスラッシュコマンド追加 #21" --body "..."
-```
-
-### Error Handling
-
-- **Uncommitted changes exist**: Display message prompting commit
-- **Remote branch doesn't exist**: Inform user to push branch first
-- **GitHub authentication error**: Prompt `gh auth login`
-- **Security violations found**: Refuse PR creation and inform about security risks
-
-## Notes
-
-- **Commit permissions**: Claude cannot commit directly, all git commands must be copy-pasted by
-  user
-- **Issue numbers**: Specify appropriate issue numbers
-- **CLAUDE.md compliance**: Follow all PR creation requirements
-- **Japanese usage**: Write titles and descriptions in Japanese
-- **Security Priority**: 🛡️ Security takes precedence - refuse PR creation if any security risks are
-  detected
+- PR の URL を示す
+- CI の結果を確かめ、失敗していれば直す

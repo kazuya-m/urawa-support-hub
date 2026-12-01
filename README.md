@@ -93,7 +93,7 @@ cd urawa-support-hub
 # ローカルSupabaseを起動
 deno task db:start
 
-# Docker開発環境を起動（Cloud Tasks Emulator含む。.env.local が必要）
+# Docker開発環境を起動（.env.local が必要）
 deno task dev
 
 # テスト実行
@@ -106,7 +106,6 @@ deno task pre-commit
 **開発環境に含まれるサービス**:
 
 - アプリケーションコンテナ (ポート: 8080)
-- Cloud Tasks Emulator (ポート: 8123) - 通知スケジューリングのローカルテスト用（キュー名の制約は[セットアップガイド](docs/setup-guide.md#2-環境変数ファイル)を参照）
 
 環境変数と `.env` / `.env.local` の使い分けは[セットアップガイド](docs/setup-guide.md)を参照してください。
 

@@ -1,187 +1,45 @@
 ---
-description: 'Pre-commit workflow that performs Deno type checking, formatting, and appropriate change granularity splitting, generating commit commands following CLAUDE.md rules'
+description: 'CLAUDE.md の必須コマンド（fmt・型チェック・lint・テスト）を実行し、変更を論理単位に分けてコミットする'
 ---
 
-# Pre-commit Command
+# コミット前の確認とコミット
 
-This command executes the following processes sequentially and generates commit commands:
+応答はすべて日本語で行う。次の順に進め、途中で失敗したらそこで止めて問題を示す。
 
-1. **Security check** - Verify no sensitive data or security risks exist
-2. Type check with `deno check`
-3. If security violations or type errors exist, stop processing and present issues
-4. Format code with `deno fmt`
-5. Check current changes with `git status`
-6. Analyze and split changed files into appropriate granularity
-7. Generate commit messages for each change
-8. Update project roadmap if applicable
-9. **Output executable script file** - Generate `commit-commands.sh` with all git commands
+## 1. セキュリティの確認
 
-## Execution Steps
+変更したファイルに、次のものが含まれていないことを確かめる。1 つでもあれば、コミットに進まない。
 
-### 1. Security Check 🛡️
+- API キー・トークン・パスワードなどの秘密情報
+- 本番の値（GCP プロジェクト ID、本番の URL など）
+- `.env*` ファイルそのもの
 
-**⚠️ CRITICAL: Execute security check before any processing**
+## 2. 必須コマンド
 
-Check for security vulnerabilities in changed files:
+CLAUDE.md の「必須コマンド」節のコマンドを順に実行し、すべて成功させる。export を変えたときの `deno check tests/ scripts/` も、その節の条件どおりに行う。DB を読み書きする変更では `tests/integration/` に統合テストを書き、結果は PR の CI で確かめる（同じ節）。
 
-- No API keys, tokens, or secrets in code
-- No hardcoded passwords or credentials
-- No sensitive configuration data exposed
-- Environment variables properly used for sensitive data
-- Database connection strings not exposed
-- No malicious code patterns
-
-**When security violations found:**
-
-- **REFUSE** to proceed with commit process
-- Display security risk details
-- Stop all processing immediately
-
-### 2. Execute Type Check
-
-```bash
-deno check src/**/*.ts
-```
-
-**⚠️ When type errors exist:**
-
-- Display list of files with errors
-- Stop processing (do not execute fmt or commit processes)
-- Prompt user to fix errors
-
-### 3. Execute Code Formatting (only when security and type checks succeed)
-
-```bash
-deno fmt
-```
-
-### 4. Check Current Changes
+## 3. 変更の見直し
 
 ```bash
 git status
-git diff --cached
 git diff
 ```
 
-### 5. Analyze and Split Changes into Appropriate Granularity
+差分が CLAUDE.md の「アーキテクチャの 3 ルール」「テストの最小ルール」「コメント」の各節に従っているかを確かめる。
 
-Split changed files based on the following criteria:
+## 4. 論理単位に分けてコミットする
 
-- Split by functional units
-- Split by file types (config files, implementation files, test files, etc.)
-- Group files with high relevance together
+CLAUDE.md の「ブランチ・コミット・PR」節に従い、論理的な変更 1 つにつき 1 つのコミットにする。
 
-### 6. Generate Commit Messages
-
-Generate messages following CLAUDE.md rules in the following format:
-
-- **Good**: "add Ticket type definition"
-- **Good**: "implement SupabaseTicketRepository save method"
-- **Bad**: "implement everything for ticket management"
-
-**⚠️ CRITICAL: Commit Message Format**
-
-**DO NOT include "Generated with Claude Code" footer or Co-Authored-By lines**
-
-Use simple, clean commit messages without any meta-information:
+- 良い例: `findByStatusIn で Supabase がデータを返さない応答を DatabaseError にする #214`
+- 良い例: `deno.json から存在しない supabase/functions/ への参照を削除する #234`
+- 悪い例: `チケット管理をまとめて実装`
 
 ```bash
-# ✅ Correct format
-git commit -m "add notification service configuration"
-
-# ❌ Do NOT include these lines
-git commit -m "add notification service configuration
-
-🌐 Generated with [Claude Code](https://claude.ai/code)
-
-Co-Authored-By: Claude <noreply@anthropic.com>"
+git add <関連するファイル>
+git commit -m "<変更内容> #<Issue 番号>"
 ```
 
-### 7. Update Project Roadmap (if applicable)
-
-If `docs/issue-priority-roadmap.md` exists, update issue statuses based on the commits being made:
-
-**Update Process:**
-
-1. **Check roadmap existence**: Verify `docs/issue-priority-roadmap.md` exists
-2. **Analyze commit contents**: Identify which issues are being addressed in the commits
-3. **Update statuses**: Change issue statuses in the roadmap:
-   - **Features completed**: ❌ Not Started → ✅ **COMPLETED**
-   - **Features started**: ❌ Not Started → ⏳ **IN PROGRESS**
-   - **Partial progress**: Keep ⏳ **IN PROGRESS** if work continues
-4. **Update progress counters**: Recalculate completion percentages
-5. **Update dates**: Refresh "Updated" timestamp to current date
-6. **Next steps**: Reorder "Next Steps Priority" based on new status
-
-### 8. Output Commands for User Execution (Final Step)
-
-**🚨 CRITICAL: Generate executable script file for all git commands**
-
-Create a temporary shell script file `commit-commands.sh` that contains all the git add and git
-commit commands in appropriate granularity:
-
-**Script File Format:**
-
-```bash
-#!/bin/bash
-
-# Auto-generated commit commands
-# Generated at: [timestamp]
-# Issue: #[issue-number]
-
-echo "📦 Starting commits for Issue #XX..."
-
-# Group 1: [Description]
-git add file1.ts file2.ts
-git commit -m "commit message here"
-echo "✅ Group 1 committed"
-
-# Group 2: [Description]
-git add file3.ts file4.ts
-git commit -m "another commit message"
-echo "✅ Group 2 committed"
-
-# Roadmap update (if applicable)
-git add docs/issue-priority-roadmap.md
-git commit -m "プロジェクトロードマップを更新：課題 #XX の進捗を反映"
-echo "✅ Roadmap updated"
-
-echo "🎉 All commits completed!"
-```
-
-**⚠️ CRITICAL Format Rules:**
-
-- **Single line requirement**: Keep all file paths on the same line separated by spaces
-- **Line break prohibition**: Never break `git add` commands across multiple lines
-- **Script execution**: User can run with `bash commit-commands.sh` or
-  `chmod +x commit-commands.sh && ./commit-commands.sh`
-- **Progress feedback**: Include echo statements to show progress
-- **Error handling**: Script will stop on first error (bash default behavior)
-
-**Example of CORRECT formatting:**
-
-```bash
-# ✅ This is safe for copy-paste and script execution
-git add docs/security/environment-variable-management.md docs/security/gcp-service-account-permissions.md docs/security/supabase-rls-settings.md
-```
-
-**Example of INCORRECT formatting (will fail):**
-
-```bash
-# ❌ This WILL FAIL when executed
-git add docs/security/environment-variable-management.md \
-       docs/security/gcp-service-account-permissions.md \
-       docs/security/supabase-rls-settings.md
-```
-
-## Notes
-
-- **Security Priority**: 🛡️ Stop processing immediately when security violations exist
-- Stop processing immediately when type check errors exist
-- Claude has no commit permissions, so all commands must be copy-pasted by user
-- Split with appropriate granularity following CLAUDE.md commit granularity
-- Generate commit messages in Japanese (when needed)
-- **CRITICAL**: Always generate `commit-commands.sh` script file for batch execution
-- **CRITICAL**: Format all `git add` commands as single lines to prevent terminal copy-paste errors
-- **Line break failure**: Multi-line `git add` commands with line breaks will fail when executed
-- **Script execution**: User can run the generated script with `bash commit-commands.sh`
+- メッセージは日本語で書き、末尾に Issue 番号を付ける
+- `Co-Authored-By` などの付記と、ツールの生成表示を入れない
+- `git add` のパスは改行せず、1 行に並べる
