@@ -1,4 +1,5 @@
 ---
+name: create-pr
 description: 'CLAUDE.md の規則（日本語のタイトル、Issue の自動クローズ、Stacked PR）に従って GitHub の Pull Request を作る'
 ---
 

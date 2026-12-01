@@ -1,4 +1,5 @@
 ---
+name: review-changes
 description: 'このブランチの全変更（コミット済み + 作業中）を、CLAUDE.md のルールと Issue の完了条件に照らしてレビューする'
 ---
 

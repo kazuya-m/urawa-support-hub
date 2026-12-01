@@ -1,4 +1,5 @@
 ---
+name: start-issue
 description: 'オープンな GitHub Issue を優先度つきで一覧し、選んだ Issue に対して CLAUDE.md の命名規則でブランチを作って作業を始める'
 argument-hint: '[issue_number]'
 ---
