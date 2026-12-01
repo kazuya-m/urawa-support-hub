@@ -69,6 +69,14 @@ export class TicketRepository {
         statuses,
       });
     }
+
+    if (!Array.isArray(data)) {
+      throwDatabaseError('TicketRepository', 'findByStatusIn', {
+        message: 'Select operation did not return data',
+        code: 'NO_DATA',
+      }, { table: 'tickets', statuses });
+    }
+
     return data.map(TicketConverter.toDomainEntity);
   }
 

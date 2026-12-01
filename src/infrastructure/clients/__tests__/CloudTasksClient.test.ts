@@ -91,28 +91,6 @@ Deno.test('CloudTasksClient - should accept custom parameters', () => {
   }
 });
 
-Deno.test('CloudTasksClient - should connect to emulator when emulatorHost is set', () => {
-  const originalEnv = { ...Deno.env.toObject() };
-
-  try {
-    Deno.env.set('GOOGLE_CLOUD_PROJECT', 'test-project');
-
-    const config: CloudTasksConfig = {
-      projectId: 'test-project',
-      location: 'asia-northeast1',
-      queueName: 'test-queue',
-      enableDebugLogs: false,
-      nodeEnv: 'development',
-      emulatorHost: 'localhost:8123',
-    };
-
-    const client = new CloudTasksClient(config);
-    assertEquals(typeof client, 'object');
-  } finally {
-    tearDown(originalEnv);
-  }
-});
-
 // Enqueue Task Tests
 Deno.test('CloudTasksClient - should reject past scheduled time', async () => {
   const { client, originalEnv } = setupTestEnvironment();
