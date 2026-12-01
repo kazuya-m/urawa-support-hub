@@ -4,12 +4,12 @@ urawa-support-hub（Google Cloud Run + Supabase）のローカル開発環境と
 
 ## 前提ツール
 
-| ツール           | 用途                                              | 備考                                                                                                                                                                                         |
-| ---------------- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Deno             | ランタイム                                        | CI と Dockerfile は 2.4.5 に固定                                                                                                                                                             |
-| Docker / Compose | ローカル開発環境（アプリ + Cloud Tasks Emulator） | `deno task dev` で使用                                                                                                                                                                       |
-| Supabase CLI     | ローカル DB、マイグレーション                     | CI は 2.122.0 に固定。インストール方法は [Supabase CLI のドキュメント](https://supabase.com/docs/guides/local-development/cli/getting-started) を参照（`npm install -g` には対応していない） |
-| Google Cloud CLI | 本番環境の初期設定・確認                          | ローカル開発だけなら不要                                                                                                                                                                     |
+| ツール           | 用途                          | 備考                                                                                                                                                                                         |
+| ---------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Deno             | ランタイム                    | CI と Dockerfile は 2.4.5 に固定                                                                                                                                                             |
+| Docker / Compose | ローカル開発環境（アプリ）    | `deno task dev` で使用                                                                                                                                                                       |
+| Supabase CLI     | ローカル DB、マイグレーション | CI は 2.122.0 に固定。インストール方法は [Supabase CLI のドキュメント](https://supabase.com/docs/guides/local-development/cli/getting-started) を参照（`npm install -g` には対応していない） |
+| Google Cloud CLI | 本番環境の初期設定・確認      | ローカル開発だけなら不要                                                                                                                                                                     |
 
 ```bash
 deno --version
@@ -50,7 +50,7 @@ cp .env.example .env
 cp .env.example .env.local
 ```
 
-`docker-compose.yml` は `SUPABASE_URL=http://host.docker.internal:54321` と `CLOUD_TASKS_EMULATOR_HOST=cloud-tasks-emulator:8123` を上書きするため、`.env.local` でこの 2 つを設定する必要はありません。
+`docker-compose.yml` は `SUPABASE_URL=http://host.docker.internal:54321` を上書きするため、`.env.local` で設定する必要はありません。
 
 アプリが読む環境変数:
 
@@ -64,19 +64,16 @@ cp .env.example .env.local
 | `CLOUD_TASKS_LOCATION`        |      | Cloud Tasks のロケーション。未設定時は `GCP_REGION`、それもなければ `asia-northeast1` |
 | `CLOUD_TASKS_SERVICE_ACCOUNT` | ✅   | Cloud Tasks が通知エンドポイントを呼ぶときの OIDC トークン用サービスアカウント        |
 | `CLOUD_RUN_NOTIFICATION_URL`  | ✅   | 通知送信エンドポイントの完全な URL（`https://<Cloud Run URL>/api/send-notification`） |
-| `CLOUD_TASKS_EMULATOR_HOST`   |      | 設定すると Cloud Tasks Emulator に接続する（`NODE_ENV=production` のときは無視）      |
 | `CLOUD_TASKS_DEBUG`           |      | `true` で Cloud Tasks のデバッグログを出力                                            |
 | `NODE_ENV`                    |      | `production` で本番動作。本番は `Dockerfile` で設定済み                               |
 | `PORT`                        |      | 待ち受けポート（既定 8080）                                                           |
 
 キュー名は `notifications` でコードに固定されています（`src/config/app-config.ts`）。
 
-**Cloud Tasks Emulator の制約**: `docker-compose.yml` のエミュレーターは起動時にキュー `projects/dev-project/locations/asia-northeast1/queues/notification-queue` を作成しますが、アプリは `GC_PROJECT_ID`・ロケーション・`notifications` からキューのパスを組み立てます。名前が一致しないため、そのままではエミュレーター上のキューにタスクを登録できません。
-
 ### 3. アプリケーションの起動
 
 ```bash
-# Docker Compose（アプリ + Cloud Tasks Emulator、--watch 付き）
+# Docker Compose（アプリ、--watch 付き）
 deno task dev
 deno task dev:logs
 deno task dev:down
@@ -85,10 +82,9 @@ deno task dev:down
 deno task dev:local
 ```
 
-| サービス             | ポート |
-| -------------------- | ------ |
-| アプリケーション     | 8080   |
-| Cloud Tasks Emulator | 8123   |
+| サービス         | ポート |
+| ---------------- | ------ |
+| アプリケーション | 8080   |
 
 ### 4. 動作確認
 
@@ -213,29 +209,80 @@ Secret Manager に登録する値と、Cloud Run に設定する `SUPABASE_URL` 
 
 ### 2. Cloud Run
 
-`main` への push で `.github/workflows/deploy.yml` が実行され、イメージを Artifact Registry に push してサービス `urawa-support-hub` をデプロイします。手動実行は Actions の「Deploy to Cloud Run」から行います。
+`main` への push で `.github/workflows/deploy.yml` が実行され、イメージを Artifact Registry に push して、同じイメージからサービス 1 つとジョブ 2 つをデプロイします。手動実行は Actions の「Deploy to Cloud Run」から行います。
 
-デプロイ設定（`deploy.yml`）:
+| 種類     | 名前                | 入口                                    | 役割                                      |
+| -------- | ------------------- | --------------------------------------- | ----------------------------------------- |
+| サービス | `urawa-support-hub` | `src/entrypoints/service/main.ts`       | 通知送信（Cloud Tasks から呼ばれる HTTP） |
+| ジョブ   | `collect-tickets`   | `src/entrypoints/job/collectTickets.ts` | チケットの収集と通知タスクの登録          |
+| ジョブ   | `send-summary`      | `src/entrypoints/job/sendSummary.ts`    | 月次サマリーの送信                        |
 
-| 項目               | 値                                                                      |
-| ------------------ | ----------------------------------------------------------------------- |
-| メモリ             | 2Gi                                                                     |
-| タイムアウト       | 300 秒                                                                  |
-| インスタンス数     | 0〜1                                                                    |
-| 同時実行数         | 1                                                                       |
-| 認証               | `--no-allow-unauthenticated`（呼び出しには `roles/run.invoker` が必要） |
-| サービスアカウント | `GC_SA_CLOUD_RUN`                                                       |
-| Secret Manager     | `SUPABASE_SERVICE_ROLE_KEY`、`LINE_CHANNEL_ACCESS_TOKEN`                |
+設定値（メモリ、タイムアウト、インスタンス数、同時実行数、再試行回数、`deno run` の権限、サービスアカウント、Secret）は `.github/workflows/deploy.yml` を参照してください。
 
-`deploy.yml` はシークレット以外の環境変数を設定しません。初回デプロイ後に、サービスへ直接設定します（以降のデプロイでも保持されます）。
+- サービスは `--no-allow-unauthenticated` でデプロイされるため、呼び出すには `roles/run.invoker` が必要です
+- ジョブは Dockerfile の CMD を `--args` で上書きして `src/entrypoints/job/` の入口を起動し、処理が成功すると終了コード 0、失敗すると 1 で終わります
+- `deno run` の権限は入口ごとに分けています。Playwright を起動する `collect-tickets` だけが `--allow-run`・`--allow-write` を持ちます
+
+再試行の回数の理由:
+
+- `collect-tickets`: 収集は再実行しても結果が変わらない（チケットは upsert、通知タスクは同名のタスクを成功扱いにする）。通知タスクの登録が 1 件でも失敗すると終了コード 1 になるので、再試行で登録し直す。ジョブの再試行は間隔を空けずに始まるため、回数は少なくしている
+- `send-summary`: 再実行すると LINE に同じサマリーが重複して送られうるため、再試行しない。失敗したときは原因を直してから手動で実行する（下記）
+
+#### 環境変数（初回のみ）
+
+`deploy.yml` はシークレット以外の環境変数を設定しません。初回デプロイ後に、サービスとジョブへ直接設定します（以降のデプロイでも保持されます）。
 
 ```bash
 gcloud run services update urawa-support-hub \
   --region=GC_REGION \
   --update-env-vars="SUPABASE_URL=https://xxxxx.supabase.co,GC_PROJECT_ID=YOUR_PROJECT_ID,CLOUD_TASKS_SERVICE_ACCOUNT=SA_EMAIL,CLOUD_RUN_NOTIFICATION_URL=https://<Cloud Run URL>/api/send-notification"
+
+gcloud run jobs update collect-tickets \
+  --region=GC_REGION \
+  --update-env-vars="SUPABASE_URL=https://xxxxx.supabase.co,GC_PROJECT_ID=YOUR_PROJECT_ID,CLOUD_TASKS_SERVICE_ACCOUNT=SA_EMAIL,CLOUD_RUN_NOTIFICATION_URL=https://<Cloud Run URL>/api/send-notification"
+
+gcloud run jobs update send-summary \
+  --region=GC_REGION \
+  --update-env-vars="SUPABASE_URL=https://xxxxx.supabase.co"
+```
+
+| 変数                          | サービス | `collect-tickets` | `send-summary` |
+| ----------------------------- | -------- | ----------------- | -------------- |
+| `SUPABASE_URL`                | ✅       | ✅                | ✅             |
+| `GC_PROJECT_ID`               | ✅       | ✅                |                |
+| `CLOUD_TASKS_SERVICE_ACCOUNT` | ✅       | ✅                |                |
+| `CLOUD_RUN_NOTIFICATION_URL`  | ✅       | ✅                |                |
+| `CLOUD_TASKS_LOCATION`        | 任意     | 任意              |                |
+| `GCP_REGION`                  | 任意     | 任意              |                |
+
+Cloud Tasks のロケーションは `CLOUD_TASKS_LOCATION`、なければ `GCP_REGION`、どちらもなければ `asia-northeast1` になります。
+
+設定済みの環境変数の確認（値が表示されるので、共有する画面やログには貼らない）:
+
+```bash
+gcloud run jobs describe collect-tickets --region=GC_REGION \
+  --format='yaml(spec.template.spec.template.spec.containers[0].env)'
 ```
 
 `NODE_ENV=production` と `PORT=8080` は `Dockerfile` で設定されています。
+
+#### ジョブの手動実行と確認
+
+```bash
+# 収集（何度実行してもよい）
+gcloud run jobs execute collect-tickets --region=GC_REGION --wait
+
+# 月次サマリー（実行すると LINE の友だち全員に送信される）
+gcloud run jobs execute send-summary --region=GC_REGION --wait
+
+# 実行の一覧と成否
+gcloud run jobs executions list --job=collect-tickets --region=GC_REGION --limit=5
+
+# ログ
+gcloud logging read 'resource.type=cloud_run_job AND resource.labels.job_name=collect-tickets' --limit=20
+```
+
+`send-summary` は、設定の誤り（環境変数・Secret・DB への接続）があると LINE に送る前に失敗します。その場合は原因を直してから `gcloud run jobs execute send-summary` で送り直せます。
 
 ### 3. データベース
 

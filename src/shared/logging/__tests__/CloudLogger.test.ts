@@ -2,14 +2,26 @@ import { assertEquals } from 'std/assert/mod.ts';
 import { CloudLogger } from '../CloudLogger.ts';
 import { LogCategory } from '../types.ts';
 
-type Env = { NODE_ENV?: string; K_SERVICE?: string; K_REVISION?: string };
+type Env = {
+  NODE_ENV?: string;
+  K_SERVICE?: string;
+  K_REVISION?: string;
+  CLOUD_RUN_JOB?: string;
+  CLOUD_RUN_EXECUTION?: string;
+};
 
 /**
  * 指定した環境変数で fn を実行し、console.log に渡された文字列をそのまま返す
  * 環境変数と console.log は必ず元に戻す
  */
 function captureOutput(env: Env, fn: () => void): string[] {
-  const keys = ['NODE_ENV', 'K_SERVICE', 'K_REVISION'] as const;
+  const keys = [
+    'NODE_ENV',
+    'K_SERVICE',
+    'K_REVISION',
+    'CLOUD_RUN_JOB',
+    'CLOUD_RUN_EXECUTION',
+  ] as const;
   const original = Object.fromEntries(keys.map((key) => [key, Deno.env.get(key)]));
   const originalLog = console.log;
   const lines: string[] = [];
@@ -109,6 +121,43 @@ Deno.test('CloudLogger - Cloud Run のラベル', async (t) => {
   await t.step('K_SERVICE が空文字ならラベルを付けない', () => {
     const lines = captureOutput(
       { ...production, K_SERVICE: '', K_REVISION: 'svc-001' },
+      () => CloudLogger.info('hello'),
+    );
+
+    assertEquals(lines, ['{"severity":"INFO","message":"hello"}']);
+  });
+
+  await t.step('CLOUD_RUN_JOB と CLOUD_RUN_EXECUTION があればジョブのラベルを付ける', () => {
+    const lines = captureOutput(
+      {
+        ...production,
+        CLOUD_RUN_JOB: 'collect-tickets',
+        CLOUD_RUN_EXECUTION: 'collect-tickets-abc12',
+      },
+      () => CloudLogger.info('hello'),
+    );
+
+    assertEquals(lines, [
+      '{"severity":"INFO","message":"hello",' +
+      '"logging.googleapis.com/labels":{"job":"collect-tickets","execution":"collect-tickets-abc12"}}',
+    ]);
+  });
+
+  await t.step('CLOUD_RUN_JOB だけなら execution は空文字', () => {
+    const lines = captureOutput(
+      { ...production, CLOUD_RUN_JOB: 'collect-tickets' },
+      () => CloudLogger.info('hello'),
+    );
+
+    assertEquals(lines, [
+      '{"severity":"INFO","message":"hello",' +
+      '"logging.googleapis.com/labels":{"job":"collect-tickets","execution":""}}',
+    ]);
+  });
+
+  await t.step('CLOUD_RUN_JOB が空文字ならラベルを付けない', () => {
+    const lines = captureOutput(
+      { ...production, CLOUD_RUN_JOB: '', CLOUD_RUN_EXECUTION: 'collect-tickets-abc12' },
       () => CloudLogger.info('hello'),
     );
 

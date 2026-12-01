@@ -59,8 +59,8 @@
 
 ### 3.1 性能要件
 
-- **実行時間**: 1 回のリクエストを 300 秒以内に完了する（Cloud Run のタイムアウト）
-- **メモリ使用量**: 2GB 以内（Cloud Run の割り当て）
+- **実行時間**: 収集は Cloud Run ジョブのタスクのタイムアウト以内、通知送信は 1 リクエストを Cloud Run サービスのタイムアウト以内に完了する（値は `.github/workflows/deploy.yml`）
+- **メモリ使用量**: Cloud Run の割り当て（`.github/workflows/deploy.yml`）以内
 - **通知の遅延**: 指定時刻から 30 秒以内に送信を開始する
 
 ### 3.2 可用性要件
@@ -85,7 +85,7 @@
 ### 4.1 技術制約
 
 - Google Cloud と Supabase の無料枠内で運用する
-- Cloud Run の 1 リクエストあたり 2GB メモリ・300 秒の範囲で Playwright を実行する
+- Cloud Run ジョブ（1 回の実行あたりのメモリ・タイムアウトは `.github/workflows/deploy.yml`）の範囲で Playwright を実行する
 - JavaScript で描画されるサイトはブラウザでの取得が必要
 
 ### 4.2 法的制約

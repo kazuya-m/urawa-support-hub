@@ -3,7 +3,19 @@
  * GCP Cloud Loggingに対応した構造化ログ出力クラス
  */
 
-import type { CloudLoggingEntry, LogPayload, LogSeverity } from './types.ts';
+import type { CloudLoggingEntry, CloudRunLabels, LogPayload, LogSeverity } from './types.ts';
+
+function cloudRunLabels(): CloudRunLabels | undefined {
+  const service = Deno.env.get('K_SERVICE');
+  if (service) {
+    return { service, revision: Deno.env.get('K_REVISION') || '' };
+  }
+  const job = Deno.env.get('CLOUD_RUN_JOB');
+  if (job) {
+    return { job, execution: Deno.env.get('CLOUD_RUN_EXECUTION') || '' };
+  }
+  return undefined;
+}
 
 export class CloudLogger {
   /**
@@ -23,12 +35,9 @@ export class CloudLogger {
       entry.jsonPayload = payload;
     }
 
-    // Cloud Runで自動的に設定される環境変数を利用
-    if (Deno.env.get('K_SERVICE')) {
-      entry['logging.googleapis.com/labels'] = {
-        service: Deno.env.get('K_SERVICE') || '',
-        revision: Deno.env.get('K_REVISION') || '',
-      };
+    const labels = cloudRunLabels();
+    if (labels) {
+      entry['logging.googleapis.com/labels'] = labels;
     }
 
     return entry;
