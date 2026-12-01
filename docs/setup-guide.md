@@ -91,12 +91,9 @@ deno task dev:local
 ```bash
 # ヘルスチェック（SUPABASE_URL と SUPABASE_SERVICE_ROLE_KEY の有無を確認）
 curl http://localhost:8080/health
-
-# 通知送信エンドポイント
-curl -X POST 'http://localhost:8080/api/send-notification' \
-  -H 'Content-Type: application/json' \
-  -d '{"ticketId": "test-123", "notificationType": "day_before"}'
 ```
+
+通知送信エンドポイントは、下の「通知の送信を LINE のテスト用チャネルで確かめる」の `deno task demo:verify-send` で確かめます。
 
 エンドポイント:
 
