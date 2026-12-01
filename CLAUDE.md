@@ -100,3 +100,6 @@ deno test src/ --allow-env --allow-net=127.0.0.1  # 単体テスト
   - `docs/testing-guidelines.md`
   - `docs/logging-specification.md`
 - ドキュメントとコード・設定ファイルが食い違う場合は、コードと設定ファイルを正とする
+- `docs/` と README は、現在の状態だけを書くマスタ資料とする
+  - 経緯・移行手順・ロールバック手順は書かず、PR 本文と Issue に書く
+  - コードや設定ファイルの値は書き写さず、ファイルを参照する。コードから読み取れない理由は書く
