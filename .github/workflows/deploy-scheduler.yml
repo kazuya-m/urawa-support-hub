@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-cloud-scheduler
+  group: deploy-cloud-scheduler-${{ github.ref }}
   cancel-in-progress: false
 
 env:

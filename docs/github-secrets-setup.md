@@ -141,7 +141,7 @@ Supabase CLI でローカル Supabase を起動し、フォーマット確認 �
 
 **トリガー**: `main` への push、手動実行
 
-実行は 1 つずつ順番に行います（並行すると、古いコミットのデプロイが後から終わって新しいデプロイを上書きしうるため）。待っている実行があるときに次の実行が来ると、待っていた方は取り消されます。`deploy-scheduler.yml` も同じですが、グループは別です（共有すると、互いの待っている実行を取り消すため）。
+同じブランチの実行は 1 つずつ順番に行います（並行すると、古いコミットのデプロイが後から終わって新しいデプロイを上書きしうるため）。待っている実行があるときに次の実行が来ると、待っていた方は取り消されます。
 
 1. **認証**: Workload Identity Federation で `GC_SA_CICD` として認証
 2. **Docker ビルド**: Playwright 依存関係を含むイメージをビルド（サービスとジョブで同じイメージを使う）
@@ -154,6 +154,8 @@ Supabase CLI でローカル Supabase を起動し、フォーマット確認 �
 **トリガー**: `main` への push で `infrastructure/scheduler/**` か `.github/workflows/deploy-scheduler.yml` に変更があったとき、手動実行
 
 `infrastructure/scheduler/config.yaml` を読み、Cloud Run ジョブの存在と必須の環境変数（名前のみ）を確かめてから、次の Scheduler のジョブを作成または更新します。どちらも `GC_SA_SCHEDULER` の OAuth トークンで Cloud Run Admin API を呼び、Cloud Run ジョブを実行します。
+
+`deploy.yml` と同じく、同じブランチの実行は 1 つずつ順番に行います。グループは `deploy.yml` と分けています（共有すると、互いの待っている実行を取り消すため）。
 
 | Scheduler のジョブ        | 実行する Cloud Run ジョブ | 起動するタイミング |
 | ------------------------- | ------------------------- | ------------------ |
