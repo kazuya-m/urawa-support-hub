@@ -42,7 +42,7 @@
     "demo:scraping": "ENABLE_LIVE_SCRAPING=true deno run --allow-env --allow-net --allow-read --allow-write --allow-sys --allow-run scripts/demo/test-scraping.ts"
   },
   "lint": {
-    "include": ["src/"]
+    "include": ["src/", "scripts/"]
   },
   "fmt": {
     "useTabs": false,
