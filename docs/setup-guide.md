@@ -91,12 +91,9 @@ deno task dev:local
 ```bash
 # ヘルスチェック（SUPABASE_URL と SUPABASE_SERVICE_ROLE_KEY の有無を確認）
 curl http://localhost:8080/health
-
-# 通知送信エンドポイント
-curl -X POST 'http://localhost:8080/api/send-notification' \
-  -H 'Content-Type: application/json' \
-  -d '{"ticketId": "test-123", "notificationType": "day_before"}'
 ```
+
+通知送信エンドポイントは、下の「通知の送信を LINE のテスト用チャネルで確かめる」の `deno task demo:verify-send` で確かめます。
 
 エンドポイント:
 
@@ -108,6 +105,35 @@ curl -X POST 'http://localhost:8080/api/send-notification' \
 | GET      | `/health`                | ヘルスチェック                                                    |
 
 動作確認用のスクリプトは `deno.json` の `demo:*`・`debug:*` タスクにあります。
+
+#### 通知の送信を LINE のテスト用チャネルで確かめる
+
+`deno task demo:verify-send`（`scripts/demo/verify-notification-send.ts`）は、ローカルの Supabase にテスト用チケットを 1 件入れてサービスを起動し、Cloud Tasks と同じ `POST /api/send-notification` を 2 回送ります。終わるとチケットを削除し、サービスを止めます。Cloud Tasks への登録は確かめません。オプションは `deno task demo:verify-send --help` で表示します。
+
+- 必要なもの: ローカル Supabase（migration 適用済み）、LINE のテスト用チャネル（友だちが自分だけ）のチャネルアクセストークン
+- `SUPABASE_URL`・`SUPABASE_SERVICE_ROLE_KEY` はシェルの環境変数から、なければ `.env` から読みます。2 つは同じ出どころにそろえます。URL がローカルでなければ、何もせずに終了します。スクリプトとサービスの Deno の権限も、ネットワークをローカルと LINE の API に限っています
+- トークンは `LINE_TEST_CHANNEL_ACCESS_TOKEN` でシェルから渡します。ファイルには書きません。`LINE_CHANNEL_ACCESS_TOKEN` と同じ値なら終了します
+- 送信前にチャネルの表示名と ID を表示し、確認を求めます。本番のチャネルでないことをここで確かめます
+
+```fish
+# fish
+begin
+  read --local --export --silent --prompt-str 'token: ' LINE_TEST_CHANNEL_ACCESS_TOKEN
+  deno task demo:verify-send
+end
+```
+
+```bash
+# bash / zsh
+printf 'token: '; read -rs LINE_TEST_CHANNEL_ACCESS_TOKEN; echo
+export LINE_TEST_CHANNEL_ACCESS_TOKEN
+deno task demo:verify-send
+unset LINE_TEST_CHANNEL_ACCESS_TOKEN
+```
+
+- 期待する結果: 結果の一覧がすべて `OK` で、テスト用チャネルに通知が 1 通だけ届く
+- サービスは実行中だけ、すべてのインターフェースで待ち受けます
+- 途中で落ちてテスト用チケットが残ったときは `deno task demo:verify-send cleanup` で削除します
 
 ### 5. テスト
 
