@@ -6,11 +6,6 @@ import { BrowserManager } from '@/infrastructure/services/scraping/shared/Browse
 import type { Ticket } from '@/domain/entities/Ticket.ts';
 import { formatJST } from '@/shared/utils/datetime.ts';
 
-if (Deno.env.get('ENABLE_LIVE_SCRAPING') !== 'true') {
-  console.warn('実サイトへのスクレイピングは無効です。deno task demo:scraping で実行してください');
-  Deno.exit(1);
-}
-
 function toJson(ticket: Ticket) {
   return {
     id: ticket.id,
@@ -40,6 +35,12 @@ function printTicket(ticket: Ticket, index: number): void {
 }
 
 async function main(): Promise<number> {
+  if (Deno.env.get('ENABLE_LIVE_SCRAPING') !== 'true') {
+    console.warn(
+      '実サイトへのスクレイピングは無効です。deno task demo:scraping で実行してください',
+    );
+    return 1;
+  }
   console.log('実サイトにアクセスします。頻繁な実行は避けてください');
 
   // スクレイピングサービス間でブラウザを共有すると並行実行で競合するため、サイトごとに分ける
