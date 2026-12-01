@@ -217,34 +217,15 @@ Secret Manager に登録する値と、Cloud Run に設定する `SUPABASE_URL` 
 | ジョブ   | `collect-tickets`   | `src/entrypoints/job/collectTickets.ts` | チケットの収集と通知タスクの登録          |
 | ジョブ   | `send-summary`      | `src/entrypoints/job/sendSummary.ts`    | 月次サマリーの送信                        |
 
-#### サービスの設定（`deploy.yml`）
+設定値（メモリ、タイムアウト、インスタンス数、同時実行数、再試行回数、`deno run` の権限、サービスアカウント、Secret）は `.github/workflows/deploy.yml` を参照してください。
 
-| 項目               | 値                                                                      |
-| ------------------ | ----------------------------------------------------------------------- |
-| メモリ             | 2Gi                                                                     |
-| タイムアウト       | 300 秒                                                                  |
-| インスタンス数     | 0〜1                                                                    |
-| 同時実行数         | 1                                                                       |
-| 認証               | `--no-allow-unauthenticated`（呼び出しには `roles/run.invoker` が必要） |
-| サービスアカウント | `GC_SA_CLOUD_RUN`                                                       |
-| Secret Manager     | `SUPABASE_SERVICE_ROLE_KEY`、`LINE_CHANNEL_ACCESS_TOKEN`                |
-
-#### ジョブの設定（`deploy.yml`）
-
-ジョブは Dockerfile の CMD を `--args` で上書きして、`src/entrypoints/job/` の入口を起動します。処理が成功すると終了コード 0、失敗すると 1 で終わります。
-
-| 項目                      | `collect-tickets`                                                                                                                                    | `send-summary`                                              |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| メモリ                    | 2Gi                                                                                                                                                  | 512Mi                                                       |
-| タスクのタイムアウト      | 600 秒                                                                                                                                               | 120 秒                                                      |
-| 再試行（`--max-retries`） | 2                                                                                                                                                    | 0                                                           |
-| `deno run` の権限         | `--allow-net`・`--allow-env`・`--allow-read`・`--allow-write`・`--allow-run`・`--allow-sys`（Playwright 用に `--allow-run`・`--allow-write` を含む） | `--allow-net`・`--allow-env`・`--allow-read`・`--allow-sys` |
-| サービスアカウント        | `GC_SA_CLOUD_RUN`                                                                                                                                    | `GC_SA_CLOUD_RUN`                                           |
-| Secret Manager            | `SUPABASE_SERVICE_ROLE_KEY`                                                                                                                          | `SUPABASE_SERVICE_ROLE_KEY`、`LINE_CHANNEL_ACCESS_TOKEN`    |
+- サービスは `--no-allow-unauthenticated` でデプロイされるため、呼び出すには `roles/run.invoker` が必要です
+- ジョブは Dockerfile の CMD を `--args` で上書きして `src/entrypoints/job/` の入口を起動し、処理が成功すると終了コード 0、失敗すると 1 で終わります
+- `deno run` の権限は入口ごとに分けています。Playwright を起動する `collect-tickets` だけが `--allow-run`・`--allow-write` を持ちます
 
 再試行の回数の理由:
 
-- `collect-tickets`: 収集は再実行しても結果が変わらない（チケットは upsert、通知タスクは同名のタスクを成功扱いにする）。通知タスクの登録が 1 件でも失敗すると終了コード 1 になるので、再試行で登録し直す。ジョブの再試行は間隔を空けずに始まるため、回数は 2 にしている
+- `collect-tickets`: 収集は再実行しても結果が変わらない（チケットは upsert、通知タスクは同名のタスクを成功扱いにする）。通知タスクの登録が 1 件でも失敗すると終了コード 1 になるので、再試行で登録し直す。ジョブの再試行は間隔を空けずに始まるため、回数は少なくしている
 - `send-summary`: 再実行すると LINE に同じサマリーが重複して送られうるため、再試行しない。失敗したときは原因を直してから手動で実行する（下記）
 
 #### 環境変数（初回のみ）
@@ -265,22 +246,20 @@ gcloud run jobs update send-summary \
   --update-env-vars="SUPABASE_URL=https://xxxxx.supabase.co"
 ```
 
-| 変数                          | サービス  | `collect-tickets` | `send-summary` |
-| ----------------------------- | --------- | ----------------- | -------------- |
-| `SUPABASE_URL`                | ✅        | ✅                | ✅             |
-| `GC_PROJECT_ID`               | ※         | ✅                |                |
-| `CLOUD_TASKS_SERVICE_ACCOUNT` | ※         | ✅                |                |
-| `CLOUD_RUN_NOTIFICATION_URL`  | ※         | ✅                |                |
-| `CLOUD_TASKS_LOCATION`        | ※（任意） | 任意              |                |
-| `GCP_REGION`                  | ※（任意） | 任意              |                |
+| 変数                          | サービス | `collect-tickets` | `send-summary` |
+| ----------------------------- | -------- | ----------------- | -------------- |
+| `SUPABASE_URL`                | ✅       | ✅                | ✅             |
+| `GC_PROJECT_ID`               | ✅       | ✅                |                |
+| `CLOUD_TASKS_SERVICE_ACCOUNT` | ✅       | ✅                |                |
+| `CLOUD_RUN_NOTIFICATION_URL`  | ✅       | ✅                |                |
+| `CLOUD_TASKS_LOCATION`        | 任意     | 任意              |                |
+| `GCP_REGION`                  | 任意     | 任意              |                |
 
-※ サービスに収集のエンドポイント（`/api/collect-tickets`）が残っている間だけ使う。Cloud Tasks のロケーションは `CLOUD_TASKS_LOCATION`、なければ `GCP_REGION`、どちらもなければ `asia-northeast1` になるので、サービスでどちらかを設定している場合はジョブにも同じものを設定する。
+Cloud Tasks のロケーションは `CLOUD_TASKS_LOCATION`、なければ `GCP_REGION`、どちらもなければ `asia-northeast1` になります。
 
-サービスの値をすでに設定している場合は、ジョブの値をサービスと照合します（値が表示されるので、共有する画面やログには貼らない）。
+設定済みの環境変数の確認（値が表示されるので、共有する画面やログには貼らない）:
 
 ```bash
-gcloud run services describe urawa-support-hub --region=GC_REGION \
-  --format='yaml(spec.template.spec.containers[0].env)'
 gcloud run jobs describe collect-tickets --region=GC_REGION \
   --format='yaml(spec.template.spec.template.spec.containers[0].env)'
 ```

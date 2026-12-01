@@ -145,8 +145,8 @@ Supabase CLI でローカル Supabase を起動し、フォーマット確認 �
 1. **認証**: Workload Identity Federation で `GC_SA_CICD` として認証
 2. **Docker ビルド**: Playwright 依存関係を含むイメージをビルド
 3. **レジストリ push**: `GC_REGION-docker.pkg.dev/GC_PROJECT_ID/urawa-support-hub/app` に push
-4. **Cloud Run デプロイ**: サービス `urawa-support-hub` をデプロイ（メモリ 2Gi、タイムアウト 300 秒、同時実行数 1、インスタンス 0〜1、Secret Manager の `SUPABASE_SERVICE_ROLE_KEY`・`LINE_CHANNEL_ACCESS_TOKEN` を環境変数として注入）
-5. **Cloud Run ジョブのデプロイ**: 同じイメージからジョブ `collect-tickets`・`send-summary` をデプロイ（CMD を `--args` で上書きして `src/entrypoints/job/` の入口を起動。設定は[セットアップガイド](setup-guide.md#2-cloud-run)を参照）
+4. **Cloud Run デプロイ**: サービス `urawa-support-hub` をデプロイ（Secret Manager の `SUPABASE_SERVICE_ROLE_KEY`・`LINE_CHANNEL_ACCESS_TOKEN` を環境変数として注入。設定値は `deploy.yml` を参照）
+5. **Cloud Run ジョブのデプロイ**: 同じイメージからジョブ `collect-tickets`・`send-summary` をデプロイ（CMD を `--args` で上書きして `src/entrypoints/job/` の入口を起動。設定値は `deploy.yml` を参照）
 6. **クリーンアップ**: 最新 2 つを残して古いイメージを削除（ジョブのデプロイまでが成功したときだけ実行）
 
 ### 3. Cloud Scheduler デプロイ（`.github/workflows/deploy-scheduler.yml`）
