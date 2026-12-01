@@ -23,23 +23,33 @@
 ```
 ┌─────────────────────────────────────────────────┐
 │  Google Cloud Scheduler                         │
-│  ├── 毎日05:00 JST → /api/collect-tickets       │
-│  └── 毎月1日20:00 JST → /api/ticket-summary     │
+│  ├── 毎日05:00 JST → ジョブ collect-tickets     │
+│  └── 毎月1日20:00 JST → ジョブ send-summary     │
 └─────────────────┬───────────────────────────────┘
-                  │
+                  │ Cloud Run Admin API（jobs:run）
 ┌─────────────────▼───────────────────────────────┐
-│  Cloud Run（単一サービス: urawa-support-hub）   │
-│  ├── Playwrightスクレイピング (2GB, 300s)       │
-│  ├── チケットデータ収集・保存                   │
-│  ├── Cloud Tasksへの通知タスク登録              │
-│  └── LINE通知送信（/api/send-notification）     │
-└───────┬─────────────────────────▲───────────────┘
-        │                         │ 販売開始前の指定時刻
-┌───────▼─────────────────┐ ┌─────┴───────────────┐
-│  Supabase PostgreSQL    │ │  Google Cloud Tasks │
-│  └── tickets,           │ │  (notifications     │
-│      notifications      │ │   キュー)           │
-└─────────────────────────┘ └─────────────────────┘
+│  Cloud Run ジョブ                               │
+│  ├── collect-tickets: Playwrightスクレイピング  │
+│  │   保存・Cloud Tasksへの通知タスク登録       │
+│  └── send-summary: 月次サマリーのLINE送信       │
+└───────┬───────────────────┬─────────────────────┘
+        │                   │ 通知タスクの登録
+        │         ┌─────────▼───────────┐
+        │         │  Google Cloud Tasks │
+        │         │  (notifications     │
+        │         │   キュー)           │
+        │         └─────────┬───────────┘
+        │                   │ 販売開始前の指定時刻
+        │         ┌─────────▼───────────────────────┐
+        │         │  Cloud Run サービス             │
+        │         │  urawa-support-hub              │
+        │         │  └── LINE通知送信               │
+        │         │      (/api/send-notification)   │
+        │         └─────────┬───────────────────────┘
+┌───────▼───────────────────▼─┐
+│  Supabase PostgreSQL        │
+│  └── tickets, notifications │
+└─────────────────────────────┘
 ```
 
 コードの層構成は簡素化に向けて移行中です（#204）。移行後の構成は #215 で記載します。
@@ -139,12 +149,12 @@ deno coverage coverage
 
 ### GitHub Actions
 
-| ワークフロー           | トリガー                                                                     | 内容                                                                   |
-| ---------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `ci.yml`               | `main` への push、Pull Request                                               | フォーマット確認 → Lint → 型チェック → テスト                          |
-| `deploy.yml`           | `main` への push、手動実行                                                   | Dockerイメージのビルド・Artifact Registry へのpush・Cloud Run デプロイ |
-| `deploy-scheduler.yml` | `infrastructure/scheduler/**` または `deploy-scheduler.yml` の変更、手動実行 | Cloud Scheduler ジョブの作成・更新                                     |
-| `migrate-database.yml` | `supabase/migrations/**` の変更、手動実行                                    | Supabase へのマイグレーション適用                                      |
+| ワークフロー           | トリガー                                                                     | 内容                                                                                     |
+| ---------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `ci.yml`               | `main` への push、Pull Request                                               | フォーマット確認 → Lint → 型チェック → テスト                                            |
+| `deploy.yml`           | `main` への push、手動実行                                                   | Dockerイメージのビルド・Artifact Registry へのpush・Cloud Run サービスとジョブのデプロイ |
+| `deploy-scheduler.yml` | `infrastructure/scheduler/**` または `deploy-scheduler.yml` の変更、手動実行 | Cloud Scheduler ジョブ（Cloud Run ジョブを実行する）の作成・更新                         |
+| `migrate-database.yml` | `supabase/migrations/**` の変更、手動実行                                    | Supabase へのマイグレーション適用                                                        |
 
 ### 必要なシークレット
 
@@ -161,7 +171,6 @@ GC_REGION
 GC_SA_CICD
 GC_SA_CLOUD_RUN
 GC_SA_SCHEDULER
-CLOUD_RUN_URL
 ```
 
 `LINE_CHANNEL_ACCESS_TOKEN` は GitHub Secrets ではなく Google Secret Manager に登録します。詳細は[GitHub Secrets設定](docs/github-secrets-setup.md)を参照。

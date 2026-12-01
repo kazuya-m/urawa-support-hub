@@ -4,12 +4,12 @@ urawa-support-hub が使う GCP サービスアカウントと、それぞれに
 
 ## サービスアカウント一覧
 
-| 用途                       | 参照箇所                                           | 主な操作                                                                          |
-| -------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------- |
-| CI/CD                      | GitHub Secret `GC_SA_CICD`                         | イメージの push・削除、Cloud Run サービス・ジョブのデプロイ、Scheduler ジョブ更新 |
-| Cloud Run サービス・ジョブ | GitHub Secret `GC_SA_CLOUD_RUN`                    | Cloud Tasks へのタスク登録（収集ジョブ）、Secret Manager の読み取り               |
-| Cloud Scheduler            | GitHub Secret `GC_SA_SCHEDULER`                    | Cloud Run の呼び出し（OIDC）                                                      |
-| Cloud Tasks の呼び出し元   | Cloud Run の環境変数 `CLOUD_TASKS_SERVICE_ACCOUNT` | `/api/send-notification` の呼び出し（OIDC）                                       |
+| 用途                       | 参照箇所                                                          | 主な操作                                                                          |
+| -------------------------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| CI/CD                      | GitHub Secret `GC_SA_CICD`                                        | イメージの push・削除、Cloud Run サービス・ジョブのデプロイ、Scheduler ジョブ更新 |
+| Cloud Run サービス・ジョブ | GitHub Secret `GC_SA_CLOUD_RUN`                                   | Cloud Tasks へのタスク登録（収集ジョブ）、Secret Manager の読み取り               |
+| Cloud Scheduler            | GitHub Secret `GC_SA_SCHEDULER`                                   | Cloud Run ジョブの実行（Cloud Run Admin API を OAuth で呼ぶ）                     |
+| Cloud Tasks の呼び出し元   | ジョブ `collect-tickets` の環境変数 `CLOUD_TASKS_SERVICE_ACCOUNT` | `/api/send-notification` の呼び出し（OIDC）                                       |
 
 Cloud Tasks の呼び出し元には、Cloud Run サービスのサービスアカウントを兼用してもかまいません。その場合は下記の両方の権限を付与します。
 
@@ -19,14 +19,15 @@ Cloud Tasks の呼び出し元には、Cloud Run サービスのサービスア�
 
 GitHub Actions から Workload Identity Federation で利用します。
 
-| 操作                                     | ロール                                                       | スコープ                                                         |
-| ---------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------- |
-| イメージの push と古いイメージの削除     | `roles/artifactregistry.repoAdmin`（push のみなら `writer`） | リポジトリ `urawa-support-hub`                                   |
-| Cloud Run サービス・ジョブのデプロイ     | `roles/run.developer`                                        | プロジェクト（初回デプロイ前はサービス・ジョブが存在しないため） |
-| デプロイ時にサービス・ジョブの SA を指定 | `roles/iam.serviceAccountUser`                               | `GC_SA_CLOUD_RUN`                                                |
-| Scheduler ジョブの作成・更新             | `roles/cloudscheduler.admin`                                 | プロジェクト                                                     |
-| Scheduler ジョブに OIDC 用 SA を指定     | `roles/iam.serviceAccountUser`                               | `GC_SA_SCHEDULER`                                                |
-| Workload Identity Federation での借用    | `roles/iam.workloadIdentityUser`                             | `GC_SA_CICD` に対し、このリポジトリの principalSet へ付与        |
+| 操作                                          | ロール                                                       | スコープ                                                         |
+| --------------------------------------------- | ------------------------------------------------------------ | ---------------------------------------------------------------- |
+| イメージの push と古いイメージの削除          | `roles/artifactregistry.repoAdmin`（push のみなら `writer`） | リポジトリ `urawa-support-hub`                                   |
+| Cloud Run サービス・ジョブのデプロイ          | `roles/run.developer`                                        | プロジェクト（初回デプロイ前はサービス・ジョブが存在しないため） |
+| デプロイ時にサービス・ジョブの SA を指定      | `roles/iam.serviceAccountUser`                               | `GC_SA_CLOUD_RUN`                                                |
+| Scheduler ジョブの作成・更新                  | `roles/cloudscheduler.admin`                                 | プロジェクト                                                     |
+| ジョブの IAM の確認（`deploy-scheduler.yml`） | `roles/run.developer`（`run.jobs.getIamPolicy` を含む）      | プロジェクト                                                     |
+| Scheduler ジョブに OAuth 用 SA を指定         | `roles/iam.serviceAccountUser`                               | `GC_SA_SCHEDULER`                                                |
+| Workload Identity Federation での借用         | `roles/iam.workloadIdentityUser`                             | `GC_SA_CICD` に対し、このリポジトリの principalSet へ付与        |
 
 ### 2. Cloud Run サービス・ジョブ（`GC_SA_CLOUD_RUN`）
 
@@ -45,9 +46,11 @@ GitHub Actions から Workload Identity Federation で利用します。
 
 ### 3. Cloud Scheduler（`GC_SA_SCHEDULER`）
 
-| 操作                         | ロール              | スコープ                     |
-| ---------------------------- | ------------------- | ---------------------------- |
-| Cloud Run の呼び出し（OIDC） | `roles/run.invoker` | サービス `urawa-support-hub` |
+| 操作                                     | ロール              | スコープ                                 |
+| ---------------------------------------- | ------------------- | ---------------------------------------- |
+| Cloud Run ジョブの実行（`run.jobs.run`） | `roles/run.invoker` | ジョブ `collect-tickets`・`send-summary` |
+
+ジョブを実行する呼び出し元に、ジョブのサービスアカウント（`GC_SA_CLOUD_RUN`）への `iam.serviceAccounts.actAs` は不要です（実行時に設定を上書きしないため）。
 
 ### 4. Cloud Tasks の呼び出し元（`CLOUD_TASKS_SERVICE_ACCOUNT`）
 
@@ -87,11 +90,17 @@ gcloud iam service-accounts add-iam-policy-binding "${CLOUD_RUN_SA}" \
   --member="serviceAccount:${CLOUD_RUN_SA}" \
   --role="roles/iam.serviceAccountUser"
 
-# Cloud Run の呼び出し権限（Scheduler と Cloud Tasks の呼び出し元）
-for sa in "${SCHEDULER_SA}" "${CLOUD_RUN_SA}"; do
-  gcloud run services add-iam-policy-binding urawa-support-hub \
+# Cloud Run サービスの呼び出し権限（Cloud Tasks の呼び出し元）
+gcloud run services add-iam-policy-binding urawa-support-hub \
+  --region=REGION \
+  --member="serviceAccount:${CLOUD_RUN_SA}" \
+  --role="roles/run.invoker"
+
+# Cloud Run ジョブの実行権限（Scheduler）
+for job in collect-tickets send-summary; do
+  gcloud run jobs add-iam-policy-binding "$job" \
     --region=REGION \
-    --member="serviceAccount:${sa}" \
+    --member="serviceAccount:${SCHEDULER_SA}" \
     --role="roles/run.invoker"
 done
 ```
@@ -101,7 +110,7 @@ done
 ### 1. 最小権限の原則
 
 - 各サービスアカウントには上記の権限のみを付与する
-- `roles/run.invoker` はプロジェクト全体ではなくサービス `urawa-support-hub` に付与する
+- `roles/run.invoker` はプロジェクト全体ではなく、サービス `urawa-support-hub` と各ジョブに付与する
 - `roles/editor` や `roles/owner` などの広い権限を付与しない
 
 ### 2. キーを発行しない

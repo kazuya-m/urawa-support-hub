@@ -35,7 +35,6 @@ GitHub Secrets は、CI/CD で必要な機密情報を暗号化して保存し�
 | `GC_SA_CICD`      | CI/CD 用サービスアカウントのメール             | `deploy.yml`、`deploy-scheduler.yml` | `CICD_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                              |
 | `GC_SA_CLOUD_RUN` | Cloud Run サービスとジョブのサービスアカウント | `deploy.yml`                         | `RUN_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                               |
 | `GC_SA_SCHEDULER` | Cloud Scheduler のサービスアカウント           | `deploy-scheduler.yml`               | `SCHEDULER_SA_NAME@PROJECT_ID.iam.gserviceaccount.com`                                         |
-| `CLOUD_RUN_URL`   | Cloud Run サービスの URL                       | `deploy-scheduler.yml`               | `https://urawa-support-hub-HASH-REGION_CODE.a.run.app`                                         |
 
 ## セットアップ手順
 
@@ -123,11 +122,11 @@ CI のテストは `--allow-net=127.0.0.1` で実行され、ワークフロー�
    ```
    各サービスアカウントに必要な権限は [GCP サービスアカウント権限](security/gcp-service-account-permissions.md) を参照してください。
 
-4. **Cloud Run の URL**:
+4. **Cloud Run サービスの URL**（GitHub Secrets には登録しない）:
    ```bash
    gcloud run services describe urawa-support-hub --region=asia-northeast1 --format='value(status.url)'
 
-   # → CLOUD_RUN_URL
+   # → Cloud Run の環境変数 CLOUD_RUN_NOTIFICATION_URL（<URL>/api/send-notification）に使う
    ```
 
 ## CI/CD ワークフロー概要
@@ -153,12 +152,14 @@ Supabase CLI でローカル Supabase を起動し、フォーマット確認 �
 
 **トリガー**: `main` への push で `infrastructure/scheduler/**` か `.github/workflows/deploy-scheduler.yml` に変更があったとき、手動実行
 
-`infrastructure/scheduler/config.yaml` を読み、次のジョブを作成または更新します。どちらも `GC_SA_SCHEDULER` の OIDC トークンで `CLOUD_RUN_URL` を呼び出し、リトライは 3 回です。
+`infrastructure/scheduler/config.yaml` を読み、Cloud Run ジョブの存在と必須の環境変数（名前のみ）を確かめてから、次の Scheduler のジョブを作成または更新します。どちらも `GC_SA_SCHEDULER` の OAuth トークンで Cloud Run Admin API を呼び、Cloud Run ジョブを実行します。
 
-| ジョブ                    | スケジュール（Asia/Tokyo）      | エンドポイント         |
-| ------------------------- | ------------------------------- | ---------------------- |
-| `daily-ticket-collection` | `0 5 * * *`（毎日 05:00）       | `/api/collect-tickets` |
-| `monthly-ticket-summary`  | `0 20 1 * *`（毎月 1 日 20:00） | `/api/ticket-summary`  |
+| Scheduler のジョブ        | 実行する Cloud Run ジョブ | 起動するタイミング |
+| ------------------------- | ------------------------- | ------------------ |
+| `daily-ticket-collection` | `collect-tickets`         | 毎日               |
+| `monthly-ticket-summary`  | `send-summary`            | 毎月 1 回          |
+
+スケジュール・タイムゾーン・再試行の設定は `infrastructure/scheduler/config.yaml` を参照してください。
 
 ### 4. データベースマイグレーション（`.github/workflows/migrate-database.yml`）
 
@@ -216,8 +217,8 @@ env:
    - ジョブのデプロイで失敗する場合は、`GC_SA_CICD` の `roles/run.developer` がプロジェクトに付与されているか（ジョブの作成に `run.jobs.create` が必要）
 
 5. **Cloud Scheduler の問題**
-   - `CLOUD_RUN_URL` が `https://` で始まっているか（ワークフローで検証している）
-   - `GC_SA_SCHEDULER` に Cloud Run サービスの `roles/run.invoker` があるか
+   - `deploy-scheduler.yml` が「Cloud Run job ... was not found」「has no environment variable」で失敗する: `deploy.yml` でジョブをデプロイし、環境変数を設定したか（[セットアップガイド](setup-guide.md#2-cloud-run)）
+   - Scheduler の実行が 403 になる: `GC_SA_SCHEDULER` に各ジョブの `roles/run.invoker` があるか
    - cron 式とタイムゾーン（`infrastructure/scheduler/config.yaml`）
 
 ## ローカル開発

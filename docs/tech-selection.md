@@ -30,7 +30,7 @@ Supabase Edge Functions は使っていません。下記の比較のとおり�
 - **Google Cloud Run**: ジョブで収集（Playwright）と月次サマリーを、サービスで通知送信を実行（同じコンテナイメージ）
 - **Google Cloud Scheduler**: 日次のチケット収集と月次のサマリー送信のジョブを起動
 - **Google Cloud Tasks**: 販売開始前の指定時刻に通知送信エンドポイントを呼ぶ
-- **理由**: Playwright に十分なメモリと実行時間、OIDC による呼び出し元の認証、組み込みのリトライ、無料枠
+- **理由**: Playwright に十分なメモリと実行時間、サービスアカウントのトークン（OIDC・OAuth）による呼び出し元の認証、組み込みのリトライ、無料枠
 
 ### Supabase
 
@@ -96,7 +96,7 @@ Supabase Edge Functions は使っていません。下記の比較のとおり�
 | ---------------------- | ---------------- | ------------------------------- |
 | **信頼性**             | データベース依存 | 独立したマネージドサービス      |
 | **リトライ**           | 手動実装         | 組み込みの指数バックオフ        |
-| **呼び出し先の認証**   | 自前で実装       | OIDC トークン                   |
+| **呼び出し先の認証**   | 自前で実装       | OAuth・OIDC トークン            |
 | **時刻指定の個別実行** | ポーリングが必要 | タスクごとに実行時刻を指定      |
 | **コスト**             | 無料             | 無料枠内                        |
 | **監視**               | PostgreSQL ログ  | Cloud Console + Cloud Logging   |
@@ -145,13 +145,13 @@ LINE Messaging API は SDK を使わず `fetch` で呼び出します。
 
 ### 認証
 
-| 経路                          | 認証方式                                              |
-| ----------------------------- | ----------------------------------------------------- |
-| Cloud Scheduler → Cloud Run   | OIDC トークン（`GC_SA_SCHEDULER`）                    |
-| Cloud Tasks → Cloud Run       | OIDC トークン（`CLOUD_TASKS_SERVICE_ACCOUNT`）        |
-| Cloud Run → Supabase          | サービスロールキー（Secret Manager から注入）         |
-| Cloud Run → LINE API          | チャンネルアクセストークン（Secret Manager から注入） |
-| GitHub Actions → Google Cloud | Workload Identity Federation                          |
+| 経路                                                  | 認証方式                                              |
+| ----------------------------------------------------- | ----------------------------------------------------- |
+| Cloud Scheduler → Cloud Run Admin API（ジョブの実行） | OAuth トークン（`GC_SA_SCHEDULER`）                   |
+| Cloud Tasks → Cloud Run                               | OIDC トークン（`CLOUD_TASKS_SERVICE_ACCOUNT`）        |
+| Cloud Run → Supabase                                  | サービスロールキー（Secret Manager から注入）         |
+| Cloud Run → LINE API                                  | チャンネルアクセストークン（Secret Manager から注入） |
+| GitHub Actions → Google Cloud                         | Workload Identity Federation                          |
 
 Cloud Run は `--no-allow-unauthenticated` でデプロイし、`roles/run.invoker` を持つサービスアカウントだけが呼び出せます。詳細は [security/](security/) を参照してください。
 

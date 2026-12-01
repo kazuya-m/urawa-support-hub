@@ -1,36 +1,30 @@
-# Cloud Scheduler Configuration for Urawa Support Hub
-# Unified configuration for all scheduler jobs
-
 common:
   timeZone: Asia/Tokyo
-  serviceAccountEmail: '${SCHEDULER_SERVICE_ACCOUNT}'
-  baseUrl: '${CLOUD_RUN_SERVICE_URL}'
 
 jobs:
   daily-ticket-collection:
-    name: daily-ticket-collection
     description: Daily ticket collection for Urawa Reds
     schedule: '0 5 * * *' # 05:00 JST
-    endpoint: '/api/collect-tickets'
-    attemptDeadline: 300s # 5 minutes (matches Cloud Run timeout)
+    cloudRunJob: collect-tickets
+    requiredEnv:
+      - SUPABASE_URL
+      - GC_PROJECT_ID
+      - CLOUD_TASKS_SERVICE_ACCOUNT
+      - CLOUD_RUN_NOTIFICATION_URL
+    attemptDeadline: 60s
     retryConfig:
       retryCount: 3
-      maxRetryDuration: 600s # 10 minutes
       minBackoffDuration: 30s
       maxBackoffDuration: 300s
-    payload:
-      source: 'cloud-scheduler'
 
   monthly-ticket-summary:
-    name: monthly-ticket-summary
     description: Monthly ticket summary for Urawa Reds supporters
     schedule: '0 20 1 * *' # 20:00 JST on 1st of each month
-    endpoint: '/api/ticket-summary'
-    attemptDeadline: 120s # 2 minutes
+    cloudRunJob: send-summary
+    requiredEnv:
+      - SUPABASE_URL
+    attemptDeadline: 60s
     retryConfig:
-      retryCount: 3
-      maxRetryDuration: 300s # 5 minutes
+      retryCount: 0
       minBackoffDuration: 10s
       maxBackoffDuration: 60s
-    payload:
-      source: 'cloud-scheduler-monthly'
