@@ -12,7 +12,7 @@ import { HiroshimaScrapingService } from '@/infrastructure/services/scraping/sou
 import { collectTickets, type CollectTicketsDeps } from '@/usecases/collectTickets.ts';
 import { runJob } from './runJob.ts';
 
-export function createCollectTicketsDeps(config: AppConfig): CollectTicketsDeps {
+function createCollectTicketsDeps(config: AppConfig): CollectTicketsDeps {
   const supabaseClient = getSupabaseAdminClient();
   const cloudTasksClient = new CloudTasksClient(config.cloudTasks);
 

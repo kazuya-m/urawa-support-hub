@@ -2,7 +2,7 @@ import { assertEquals, assertRejects } from 'std/assert/mod.ts';
 import { handleRequest, routeKey, type Routes } from '../router.ts';
 
 const routes: Routes = {
-  [routeKey('POST', '/api/collect-tickets')]: () => new Response('collect', { status: 201 }),
+  [routeKey('POST', '/api/example')]: () => new Response('example', { status: 201 }),
   [routeKey('GET', '/health')]: () => Promise.resolve(new Response('health')),
   [routeKey('POST', '/api/send-notification')]: () => {
     throw new Error('deps creation failed');
@@ -12,12 +12,12 @@ const routes: Routes = {
 Deno.test('handleRequest - ルーティング', async (t) => {
   await t.step('メソッドとパスが一致するハンドラの応答を返す', async () => {
     const response = await handleRequest(
-      new Request('http://localhost:8080/api/collect-tickets', { method: 'POST' }),
+      new Request('http://localhost:8080/api/example', { method: 'POST' }),
       routes,
     );
 
     assertEquals(response.status, 201);
-    assertEquals(await response.text(), 'collect');
+    assertEquals(await response.text(), 'example');
   });
 
   await t.step('同期・非同期どちらのハンドラも扱う', async () => {
@@ -54,7 +54,7 @@ Deno.test('handleRequest - ルーティング', async (t) => {
 
   await t.step('メソッドが違えば 404', async () => {
     const response = await handleRequest(
-      new Request('http://localhost:8080/api/collect-tickets', { method: 'GET' }),
+      new Request('http://localhost:8080/api/example', { method: 'GET' }),
       routes,
     );
 

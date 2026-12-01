@@ -46,7 +46,5 @@ CMD ["deno", "run", \
      "--allow-net", \
      "--allow-env", \
      "--allow-read", \
-     "--allow-write", \
-     "--allow-run", \
      "--allow-sys", \
      "src/entrypoints/service/main.ts"]

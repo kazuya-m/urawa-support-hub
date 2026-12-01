@@ -142,7 +142,7 @@ Supabase CLI でローカル Supabase を起動し、フォーマット確認 �
 **トリガー**: `main` への push、手動実行
 
 1. **認証**: Workload Identity Federation で `GC_SA_CICD` として認証
-2. **Docker ビルド**: Playwright 依存関係を含むイメージをビルド
+2. **Docker ビルド**: Playwright 依存関係を含むイメージをビルド（サービスとジョブで同じイメージを使う）
 3. **レジストリ push**: `GC_REGION-docker.pkg.dev/GC_PROJECT_ID/urawa-support-hub/app` に push
 4. **Cloud Run デプロイ**: サービス `urawa-support-hub` をデプロイ（Secret Manager の `SUPABASE_SERVICE_ROLE_KEY`・`LINE_CHANNEL_ACCESS_TOKEN` を環境変数として注入。設定値は `deploy.yml` を参照）
 5. **Cloud Run ジョブのデプロイ**: 同じイメージからジョブ `collect-tickets`・`send-summary` をデプロイ（CMD を `--args` で上書きして `src/entrypoints/job/` の入口を起動。設定値は `deploy.yml` を参照）

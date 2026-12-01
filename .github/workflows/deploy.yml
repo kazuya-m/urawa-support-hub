@@ -46,7 +46,7 @@ jobs:
             --project ${{ secrets.GC_PROJECT_ID }} \
             --image $IMAGE_URL \
             --region ${{ secrets.GC_REGION }} \
-            --memory 2Gi \
+            --memory 512Mi \
             --timeout 300 \
             --max-instances 1 \
             --min-instances 0 \
