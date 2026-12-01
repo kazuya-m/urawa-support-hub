@@ -52,21 +52,6 @@ GitHub Actions から Workload Identity Federation で利用します。
 
 ジョブを実行する呼び出し元に、ジョブのサービスアカウント（`GC_SA_CLOUD_RUN`）への `iam.serviceAccounts.actAs` は不要です（実行時に設定を上書きしないため）。
 
-HTTP エンドポイントの呼び出しからジョブの実行に切り替える前（#250）は、サービス `urawa-support-hub` の `roles/run.invoker` も使っていました。切り替えの後、サービスから `/api/collect-tickets`・`/api/ticket-summary` を削除し、ジョブでの月次サマリーが 1 回成功してから、次の両方を確かめて外します。
-
-- `CLOUD_TASKS_SERVICE_ACCOUNT`（Cloud Tasks の呼び出し元）が `GC_SA_SCHEDULER` と別のサービスアカウントである（同じなら、外すと通知の送信が 403 になる）
-- 外した後は、Scheduler をサービスの呼び出しに戻すロールバックができなくなる
-
-```bash
-gcloud run jobs describe collect-tickets --region=REGION \
-  --format='yaml(spec.template.spec.template.spec.containers[0].env)' | grep -A1 CLOUD_TASKS_SERVICE_ACCOUNT
-
-gcloud run services remove-iam-policy-binding urawa-support-hub \
-  --region=REGION \
-  --member="serviceAccount:${SCHEDULER_SA}" \
-  --role="roles/run.invoker"
-```
-
 ### 4. Cloud Tasks の呼び出し元（`CLOUD_TASKS_SERVICE_ACCOUNT`）
 
 | 操作                                        | ロール              | スコープ                     |
