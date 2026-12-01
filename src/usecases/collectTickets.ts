@@ -56,10 +56,13 @@ export async function collectTickets(
   const sessionId = crypto.randomUUID();
 
   if (!deps.notificationSchedulerService) {
-    CloudLogger.warning('Notification scheduling is disabled outside Cloud Run jobs', {
-      category: LogCategory.NOTIFICATION,
-      context: { sessionId },
-    });
+    CloudLogger.warning(
+      'Notification scheduler is not configured; notifications are not scheduled',
+      {
+        category: LogCategory.NOTIFICATION,
+        context: { sessionId },
+      },
+    );
   }
 
   try {

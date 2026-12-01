@@ -237,7 +237,7 @@ Deno.test('collectTickets', async (t) => {
       notScheduled: 3,
     });
     assertEquals(warningMessages(logs), [
-      'Notification scheduling is disabled outside Cloud Run jobs',
+      'Notification scheduler is not configured; notifications are not scheduled',
     ]);
   });
 
@@ -248,7 +248,7 @@ Deno.test('collectTickets', async (t) => {
     const logs = await captureLogs(() => collectTickets(deps));
 
     assertEquals(warningMessages(logs), [
-      'Notification scheduling is disabled outside Cloud Run jobs',
+      'Notification scheduler is not configured; notifications are not scheduled',
     ]);
   });
 

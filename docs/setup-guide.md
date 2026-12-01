@@ -91,7 +91,7 @@ deno task job:send-summary
 手元で収集（`job:collect-tickets`）を動かしても、通知タスクは Cloud Tasks に登録しません。登録するのは、Cloud Run のジョブの実行環境が設定する `CLOUD_RUN_JOB` があるときだけです（判定は `src/config/app-config.ts`）。`NODE_ENV` は `Dockerfile` で `production` に固定されており、イメージを手元で動かした場合と区別できないため使いません。
 
 - 手元では `GC_PROJECT_ID` や `gcloud` の認証が本番を指していても、本番のキューにタスクは積まれず、LINE にも送られません
-- 登録しなかった実行では、`Notification scheduling is disabled outside Cloud Run jobs` の warning を 1 回出し、`Notifications scheduled (...)` のログに `not scheduled` の件数を出します。収集は成功として終わります
+- 登録しなかった実行では、`Notification scheduler is not configured; notifications are not scheduled` の warning を 1 回出し、`Notifications scheduled (...)` のログに `not scheduled` の件数を出します。収集は成功として終わります
 - `CLOUD_RUN_JOB` を `.env` やシェルで設定しないでください。設定すると、手元からでも Cloud Tasks に登録します
 - 収集は DB には書き込みます。`.env` の `SUPABASE_URL` が本番を指していれば、本番の DB に書き込みます
 
@@ -392,7 +392,7 @@ Docker Compose から接続する場合は、`SUPABASE_URL` が `host.docker.int
 
 **通知タスクが作成されない**
 
-- 収集ジョブのログに `Notification scheduling is disabled outside Cloud Run jobs` の warning が出ていれば、`CLOUD_RUN_JOB` がない環境と判定されて登録していない。Cloud Run のジョブでは実行環境が設定するので、本番で出ることはない
+- 収集ジョブのログに `Notification scheduler is not configured; notifications are not scheduled` の warning が出ていれば、`CLOUD_RUN_JOB` がない環境と判定され、通知を登録していない。Cloud Run のジョブでは実行環境が `CLOUD_RUN_JOB` を設定するので、本番で出た場合は判定（`src/config/app-config.ts`）を確かめる
 - 収集処理は 48 時間以内に送る通知だけを登録する。それより先の通知は、範囲に入った日の収集で登録される
 - `CLOUD_RUN_NOTIFICATION_URL` が未設定だと、通知の登録が失敗して収集ジョブが終了コード 1 で失敗する（48 時間以内に送る通知がない日は登録しないので、成功のまま気づかない）
 - 本番では `notifications` キューが `CLOUD_TASKS_LOCATION`（または `GCP_REGION`、既定 `asia-northeast1`）に存在するか確認する
