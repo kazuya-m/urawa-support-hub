@@ -109,6 +109,35 @@ curl -X POST 'http://localhost:8080/api/send-notification' \
 
 動作確認用のスクリプトは `deno.json` の `demo:*`・`debug:*` タスクにあります。
 
+#### 通知の送信を LINE のテスト用チャネルで確かめる
+
+`deno task demo:verify-send`（`scripts/demo/verify-notification-send.ts`）は、ローカルの Supabase にテスト用チケットを 1 件入れてサービスを起動し、Cloud Tasks と同じ `POST /api/send-notification` を 2 回送ります。終わるとチケットを削除し、サービスを止めます。Cloud Tasks への登録は確かめません。
+
+- 必要なもの: ローカル Supabase（migration 適用済み）、LINE のテスト用チャネル（友だちが自分だけ）のチャネルアクセストークン
+- `SUPABASE_URL`・`SUPABASE_SERVICE_ROLE_KEY` はシェルの環境変数から、なければ `.env` から読みます。2 つは同じ出どころにそろえます。URL が `http://127.0.0.1` か `http://localhost` でなければ、何もせずに終了します。スクリプトとサービスの Deno の権限も、ネットワークをローカルと `api.line.me` に限っています
+- トークンは `LINE_TEST_CHANNEL_ACCESS_TOKEN` でシェルから渡します。ファイルには書きません。`LINE_CHANNEL_ACCESS_TOKEN` と同じ値なら終了します
+- 送信前にチャネルの表示名と ID を表示し、確認を求めます
+
+```fish
+# fish
+begin
+  read --local --export --silent --prompt-str 'token: ' LINE_TEST_CHANNEL_ACCESS_TOKEN
+  deno task demo:verify-send
+end
+```
+
+```bash
+# bash / zsh
+read -rs -p 'token: ' LINE_TEST_CHANNEL_ACCESS_TOKEN && echo
+LINE_TEST_CHANNEL_ACCESS_TOKEN="$LINE_TEST_CHANNEL_ACCESS_TOKEN" deno task demo:verify-send
+unset LINE_TEST_CHANNEL_ACCESS_TOKEN
+```
+
+- オプション: `--type day_before|hour_before|minutes_before`（既定 `hour_before`）、`--port <番号>`（既定 8090）
+- 期待する結果: 結果の一覧がすべて `OK` で、テスト用チャネルに通知が 1 通だけ届く。確かめる項目は 1 回目で `sent`、`notifications` の行が 1 件で `sent`、2 回目は `already_sent` で 200 と行が変わらないこと、同じ `X-Line-Retry-Key` で直接送ると LINE が 409 を返すこと
+- サービスは実行中だけ `0.0.0.0` で待ち受けます
+- 途中で落ちてテスト用チケット（試合名が `【送信テスト】` で始まる）が残ったときは `deno task demo:verify-send cleanup` で削除します
+
 ### 5. テスト
 
 ```bash
