@@ -46,11 +46,6 @@ export class CloudTasksClient {
 
     this.client = new GoogleCloudTasksClient({ fallback: 'rest' });
 
-    // 認証情報のテスト（本番環境のみ）
-    if (isProduction) {
-      this.validateAuthentication();
-    }
-
     if (this.config.enableDebugLogs) {
       CloudLogger.debug('CloudTasks client initialized', {
         category: LogCategory.CLOUD_TASKS,
@@ -179,73 +174,6 @@ export class CloudTasksClient {
       throw new Error(
         `Failed to enqueue task: ${errorMessage}`,
       );
-    }
-  }
-
-  /**
-   * 認証情報の検証
-   * 本番環境でのトークン取得とプロジェクトアクセスをテスト
-   */
-  private async validateAuthentication(): Promise<void> {
-    try {
-      // ADC トラブルシューティング: メタデータサーバーテスト
-      if (this.config.nodeEnv === 'production') {
-        await this.testMetadataServer();
-      }
-
-      // キューリストでプロジェクトアクセスをテスト
-      const queuePath = this.client.locationPath(this.config.projectId, this.config.location);
-      await this.client.listQueues({ parent: queuePath });
-    } catch (error) {
-      CloudLogger.error('Cloud Tasks: Authentication test failed', {
-        category: LogCategory.CLOUD_TASKS,
-        context: {
-          stage: 'auth_failure',
-        },
-        metadata: {
-          projectId: this.config.projectId.substring(0, 8) + '***',
-        },
-        error: toErrorInfo(error, undefined, false),
-      });
-    }
-  }
-
-  /**
-   * メタデータサーバーへのアクセステスト
-   * ADC トラブルシューティングガイドに基づく
-   */
-  private async testMetadataServer(): Promise<void> {
-    try {
-      // メタデータサーバーからサービスアカウント情報を取得
-      const response = await fetch(
-        'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email',
-        {
-          headers: { 'Metadata-Flavor': 'Google' },
-        },
-      );
-
-      if (!response.ok) {
-        CloudLogger.warning('Cloud Tasks: Metadata server access failed', {
-          category: LogCategory.CLOUD_TASKS,
-          context: {
-            stage: 'metadata_failure',
-          },
-          data: {
-            response: {
-              status: response.status,
-              body: response.statusText,
-            },
-          },
-        });
-      }
-    } catch (error) {
-      CloudLogger.error('Cloud Tasks: Metadata server test error', {
-        category: LogCategory.CLOUD_TASKS,
-        context: {
-          stage: 'metadata_error',
-        },
-        error: toErrorInfo(error),
-      });
     }
   }
 }
