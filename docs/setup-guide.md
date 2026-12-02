@@ -240,6 +240,23 @@ Secret Manager に登録する値と、Cloud Run に設定する `SUPABASE_URL` 
 
 サービスアカウントと必要な権限は [GCP サービスアカウント権限](security/gcp-service-account-permissions.md)、GitHub Actions からの認証（Workload Identity Federation）と GitHub Secrets は [GitHub Secrets設定](github-secrets-setup.md) を参照してください。
 
+#### Artifact Registry のクリーンアップポリシー
+
+古いイメージの削除は、`deploy.yml` ではなく Artifact Registry のクリーンアップポリシーが行います。定義は `infrastructure/artifact-registry/cleanup-policy.json` です。CI では適用されないので、リポジトリを作ったときと、ファイルを変えたときに、リポジトリ直下で次を実行します。
+
+```bash
+gcloud artifacts repositories set-cleanup-policies urawa-support-hub \
+  --location=GC_REGION \
+  --policy=infrastructure/artifact-registry/cleanup-policy.json \
+  --no-dry-run
+gcloud artifacts repositories list-cleanup-policies urawa-support-hub --location=GC_REGION
+```
+
+- 1 回のビルドで、タグ付きのイメージインデックス 1 つと、その子の manifest（イメージ本体と BuildKit の attestation）が push されます。Keep の保持数は manifest 単位で数えるので、残るビルドの数は保持数のおよそ 3 分の 1 です
+- Keep は Delete より優先されます。Keep から外れても、Delete の経過時間に達するまでは残ります
+- デプロイしているイメージが守られるのは、それが直近のビルドである間だけです。デプロイの失敗が続いたときや、手動で古いリビジョンに戻したときは、Keep から外れ、経過時間に達すると削除されます
+- `--no-dry-run` を省くと、それまでの dry-run の設定が引き継がれます
+
 ### 2. Cloud Run
 
 `main` への push で `.github/workflows/deploy.yml` が実行され、イメージを Artifact Registry に push して、同じイメージからサービス 1 つとジョブ 2 つをデプロイします。手動実行は Actions の「Deploy to Cloud Run」から行います。

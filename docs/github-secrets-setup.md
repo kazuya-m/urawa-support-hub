@@ -141,18 +141,21 @@ Supabase CLI でローカル Supabase を起動し、フォーマット確認 �
 
 **トリガー**: `main` への push、手動実行
 
+同じブランチの実行は 1 つずつ順番に行います（並行すると、古いコミットのデプロイが後から終わって新しいデプロイを上書きしうるため）。待っている実行があるときに次の実行が来ると、待っていた方は取り消されます。
+
 1. **認証**: Workload Identity Federation で `GC_SA_CICD` として認証
 2. **Docker ビルド**: Playwright 依存関係を含むイメージをビルド（サービスとジョブで同じイメージを使う）
 3. **レジストリ push**: `GC_REGION-docker.pkg.dev/GC_PROJECT_ID/urawa-support-hub/app` に push
 4. **Cloud Run デプロイ**: サービス `urawa-support-hub` をデプロイ（Secret Manager の `SUPABASE_SERVICE_ROLE_KEY`・`LINE_CHANNEL_ACCESS_TOKEN` を環境変数として注入。設定値は `deploy.yml` を参照）
 5. **Cloud Run ジョブのデプロイ**: 同じイメージからジョブ `collect-tickets`・`send-summary` をデプロイ（CMD を `--args` で上書きして `src/entrypoints/job/` の入口を起動。設定値は `deploy.yml` を参照）
-6. **クリーンアップ**: 最新 2 つを残して古いイメージを削除（ジョブのデプロイまでが成功したときだけ実行）
 
 ### 3. Cloud Scheduler デプロイ（`.github/workflows/deploy-scheduler.yml`）
 
 **トリガー**: `main` への push で `infrastructure/scheduler/**` か `.github/workflows/deploy-scheduler.yml` に変更があったとき、手動実行
 
 `infrastructure/scheduler/config.yaml` を読み、Cloud Run ジョブの存在と必須の環境変数（名前のみ）を確かめてから、次の Scheduler のジョブを作成または更新します。どちらも `GC_SA_SCHEDULER` の OAuth トークンで Cloud Run Admin API を呼び、Cloud Run ジョブを実行します。
+
+`deploy.yml` と同じく、同じブランチの実行は 1 つずつ順番に行います。グループは `deploy.yml` と分けています（共有すると、互いの待っている実行を取り消すため）。
 
 | Scheduler のジョブ        | 実行する Cloud Run ジョブ | 起動するタイミング |
 | ------------------------- | ------------------------- | ------------------ |
@@ -208,7 +211,7 @@ env:
    - Workload Identity プールでこのリポジトリが許可されているか（属性マッピング・条件）
 
 3. **Artifact Registry の権限エラー**
-   - `GC_SA_CICD` に Artifact Registry への書き込み・削除権限があるか
+   - `GC_SA_CICD` に Artifact Registry への書き込み権限があるか
    - Artifact Registry にリポジトリ `urawa-support-hub` が存在するか
 
 4. **Cloud Run デプロイ失敗**
