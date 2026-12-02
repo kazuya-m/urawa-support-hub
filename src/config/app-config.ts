@@ -23,16 +23,17 @@ export interface CloudRunJobConfig {
 
 export interface AppConfig {
   nodeEnv?: string;
-  cloudTasks: CloudTasksConfig;
+  cloudTasks: CloudTasksConfig | null;
   line: LineClientConfig;
   supabase: SupabaseConfig;
   notificationUrl: string;
   cloudRunJob: CloudRunJobConfig;
 }
 
-export const getAppConfig = (): AppConfig => ({
-  nodeEnv: Deno.env.get('NODE_ENV'),
-  cloudTasks: {
+const getCloudTasksConfig = (): CloudTasksConfig | null => {
+  // CLOUD_RUN_JOB は Cloud Run のジョブの実行環境だけが設定する
+  if (!Deno.env.get('CLOUD_RUN_JOB')) return null;
+  return {
     projectId: Deno.env.get('GC_PROJECT_ID') || '',
     location: Deno.env.get('CLOUD_TASKS_LOCATION') || Deno.env.get('GCP_REGION') ||
       'asia-northeast1',
@@ -40,7 +41,12 @@ export const getAppConfig = (): AppConfig => ({
     enableDebugLogs: Deno.env.get('CLOUD_TASKS_DEBUG') === 'true',
     nodeEnv: Deno.env.get('NODE_ENV') || 'development',
     serviceAccountEmail: Deno.env.get('CLOUD_TASKS_SERVICE_ACCOUNT'),
-  },
+  };
+};
+
+export const getAppConfig = (): AppConfig => ({
+  nodeEnv: Deno.env.get('NODE_ENV'),
+  cloudTasks: getCloudTasksConfig(),
   line: {
     channelAccessToken: Deno.env.get('LINE_CHANNEL_ACCESS_TOKEN') || '',
   },

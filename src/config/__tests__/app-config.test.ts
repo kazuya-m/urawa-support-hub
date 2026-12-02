@@ -14,6 +14,7 @@ const ENV_KEYS = [
   'CLOUD_RUN_NOTIFICATION_URL',
   'CLOUD_RUN_EXECUTION',
   'CLOUD_RUN_TASK_ATTEMPT',
+  'CLOUD_RUN_JOB',
 ];
 
 function withEnv(values: Record<string, string>, fn: () => void): void {
@@ -35,14 +36,7 @@ Deno.test('getAppConfig', async (t) => {
     withEnv({}, () => {
       assertEquals(getAppConfig(), {
         nodeEnv: undefined,
-        cloudTasks: {
-          projectId: '',
-          location: 'asia-northeast1',
-          queueName: 'notifications',
-          enableDebugLogs: false,
-          nodeEnv: 'development',
-          serviceAccountEmail: undefined,
-        },
+        cloudTasks: null,
         line: { channelAccessToken: '' },
         supabase: { url: undefined, serviceRoleKey: undefined },
         notificationUrl: '',
@@ -65,6 +59,7 @@ Deno.test('getAppConfig', async (t) => {
       CLOUD_RUN_NOTIFICATION_URL: 'https://example.run.app/api/send-notification',
       CLOUD_RUN_EXECUTION: 'collect-tickets-abc12',
       CLOUD_RUN_TASK_ATTEMPT: '1',
+      CLOUD_RUN_JOB: 'collect-tickets',
     }, () => {
       assertEquals(getAppConfig(), {
         nodeEnv: 'production',
@@ -85,8 +80,35 @@ Deno.test('getAppConfig', async (t) => {
   });
 
   await t.step('CLOUD_TASKS_LOCATION がなければ GCP_REGION を使う', () => {
-    withEnv({ GCP_REGION: 'europe-west1' }, () => {
-      assertEquals(getAppConfig().cloudTasks.location, 'europe-west1');
+    withEnv({ CLOUD_RUN_JOB: 'collect-tickets', GCP_REGION: 'europe-west1' }, () => {
+      assertEquals(getAppConfig().cloudTasks?.location, 'europe-west1');
     });
   });
+
+  await t.step('CLOUD_RUN_JOB があれば、ほかの値が空でも Cloud Tasks の設定を返す', () => {
+    withEnv({ CLOUD_RUN_JOB: 'collect-tickets' }, () => {
+      assertEquals(getAppConfig().cloudTasks, {
+        projectId: '',
+        location: 'asia-northeast1',
+        queueName: 'notifications',
+        enableDebugLogs: false,
+        nodeEnv: 'development',
+        serviceAccountEmail: undefined,
+      });
+    });
+  });
+
+  await t.step(
+    'CLOUD_RUN_JOB がなければ、本番の値がそろっていても Cloud Tasks の設定を返さない',
+    () => {
+      withEnv({
+        NODE_ENV: 'production',
+        GC_PROJECT_ID: 'project-1',
+        CLOUD_TASKS_SERVICE_ACCOUNT: 'tasks@example.iam.gserviceaccount.com',
+        CLOUD_RUN_NOTIFICATION_URL: 'https://example.run.app/api/send-notification',
+      }, () => {
+        assertEquals(getAppConfig().cloudTasks, null);
+      });
+    },
+  );
 });
