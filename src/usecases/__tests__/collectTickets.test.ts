@@ -1,5 +1,9 @@
 import { assert, assertEquals, assertRejects } from 'std/assert/mod.ts';
-import { collectTickets, type CollectTicketsDeps } from '../collectTickets.ts';
+import {
+  collectTickets,
+  type CollectTicketsDeps,
+  type TicketCollectionResult,
+} from '../collectTickets.ts';
 import { Ticket } from '@/domain/entities/Ticket.ts';
 import type { UpcomingNotification } from '@/domain/notification.ts';
 import type { EnqueueResult } from '@/infrastructure/clients/CloudTasksClient.ts';
@@ -189,7 +193,12 @@ Deno.test('collectTickets', async (t) => {
       calls.schedule.slice(3).map((n) => [n.ticketId, n.notificationType]),
       [['soon', 'day_before'], ['soon', 'hour_before'], ['soon', 'minutes_before']],
     );
-    assertEquals(result.scheduledNotifications, { created: 3, alreadyExists: 0, failed: 0 });
+    assertEquals(result.scheduledNotifications, {
+      created: 3,
+      alreadyExists: 0,
+      failed: 0,
+      notScheduled: 0,
+    });
   });
 
   await t.step('登録済み（ALREADY_EXISTS）は失敗に数えない', async () => {
@@ -202,7 +211,54 @@ Deno.test('collectTickets', async (t) => {
     const result = await collectTickets(deps);
 
     assertEquals(result.status, 'success');
-    assertEquals(result.scheduledNotifications, { created: 0, alreadyExists: 3, failed: 0 });
+    assertEquals(result.scheduledNotifications, {
+      created: 0,
+      alreadyExists: 3,
+      failed: 0,
+      notScheduled: 0,
+    });
+  });
+
+  await t.step('スケジューラーがなければ登録せず、登録しなかった件数を数えて成功する', async () => {
+    const soon = beforeSaleTicket('soon', new Date('2025-03-02T10:00:00+09:00'));
+    const { deps } = createDeps({ beforeSale: [soon] });
+    deps.notificationSchedulerService = null;
+
+    let result: TicketCollectionResult | undefined;
+    const logs = await captureLogs(async () => {
+      result = await collectTickets(deps);
+    });
+
+    assertEquals(result?.status, 'success');
+    assertEquals(result?.scheduledNotifications, {
+      created: 0,
+      alreadyExists: 0,
+      failed: 0,
+      notScheduled: 3,
+    });
+    assertEquals(warningMessages(logs), [
+      'Notification scheduler is not configured; notifications are not scheduled',
+    ]);
+  });
+
+  await t.step('スケジューラーがなければ、登録する通知がなくても warning を 1 回出す', async () => {
+    const { deps } = createDeps();
+    deps.notificationSchedulerService = null;
+
+    const logs = await captureLogs(() => collectTickets(deps));
+
+    assertEquals(warningMessages(logs), [
+      'Notification scheduler is not configured; notifications are not scheduled',
+    ]);
+  });
+
+  await t.step('スケジューラーがあれば登録しない旨の warning を出さない', async () => {
+    const soon = beforeSaleTicket('soon', new Date('2025-03-02T10:00:00+09:00'));
+    const { deps } = createDeps({ beforeSale: [soon] });
+
+    const logs = await captureLogs(() => collectTickets(deps));
+
+    assertEquals(warningMessages(logs), []);
   });
 
   await t.step('1 件の登録失敗で残りを止めず、最後に AppError を投げて再試行させる', async () => {
@@ -461,6 +517,10 @@ async function captureLogs(fn: () => Promise<unknown>): Promise<Record<string, u
   return lines.map((line) => JSON.parse(line));
 }
 
+function warningMessages(logs: Record<string, unknown>[]): unknown[] {
+  return logs.filter((log) => log.severity === 'WARNING').map((log) => log.message);
+}
+
 Deno.test('collectTickets - ログ', async (t) => {
   const pastTicket = Ticket.fromExisting({
     id: 'log-ticket-1',
@@ -488,12 +548,12 @@ Deno.test('collectTickets - ログ', async (t) => {
     assertEquals(logs.map((log) => [log.severity, log.message]), [
       [
         'INFO',
-        'Notifications scheduled (before_collection): 0 created, 0 already existed, 0 failed',
+        'Notifications scheduled (before_collection): 0 created, 0 already existed, 0 failed, 0 not scheduled',
       ],
       ['INFO', 'Ticket created: Log Match'],
       [
         'INFO',
-        'Notifications scheduled (after_collection): 0 created, 0 already existed, 0 failed',
+        'Notifications scheduled (after_collection): 0 created, 0 already existed, 0 failed, 0 not scheduled',
       ],
       ['INFO', 'Ticket collection completed: 1 new, 0 updated, 0 unchanged, 0 failed'],
     ]);
