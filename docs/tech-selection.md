@@ -165,7 +165,7 @@ Cloud Run は `--no-allow-unauthenticated` でデプロイし、`roles/run.invok
 - **Cloud Scheduler**: 2 ジョブ = 無料枠内（3 ジョブまで無料）
 - **Cloud Tasks**: 月数十タスク = 無料枠内（月 100 万オペレーション）
 - **Cloud Logging**: <1GB = 無料枠内
-- **Artifact Registry**: 最新 2 イメージのみ保持（`deploy.yml` で古いイメージを削除）
+- **Artifact Registry**: 古いイメージはクリーンアップポリシーで削除する（[セットアップガイド](setup-guide.md)）
 
 #### Supabase
 
