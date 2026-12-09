@@ -46,7 +46,7 @@ cp .env.example .env
 
 - `.env.example` には、ローカルの Supabase の URL と、Supabase CLI の既定のサービスロールキー（`tests/utils/test-supabase.ts` と同じ値）が入っています。`supabase status -o env` の `SERVICE_ROLE_KEY` と違う場合は、その値に書き換えます
 - `.env` は、ジョブとサービスの入口（`src/entrypoints/`）が `@std/dotenv` で読み込みます。シェルの環境変数が優先されます。`deno task demo:verify-send` も読みます（読み方は下の「通知の送信を LINE のテスト用チャネルで確かめる」）
-- `deno task dev`（Docker Compose）も同じ `.env` を `env_file` で読みます。`SUPABASE_URL` は `docker-compose.yml` が `http://host.docker.internal:54321` に上書きします
+- `deno task dev`（Docker Compose）も同じ `.env` を `env_file` で読みます。`SUPABASE_URL` は `docker-compose.yml` が `http://host.docker.internal:54321` に、`CLOUD_RUN_JOB` は空に上書きします
 - `.env` は `.gitignore`・`.dockerignore` で除外され、コミットにもイメージにも入りません。テストは `.env` を読みません（`deno task test` などに渡す値は下の「5. テスト」）
 
 本番の値は手元に置かず、次の場所にあります。本番の確認は `gcloud`・Cloud Console・Supabase のダッシュボードで行います。
@@ -71,7 +71,7 @@ cp .env.example .env
 | `CLOUD_TASKS_SERVICE_ACCOUNT` | 書かない ※      | Cloud Tasks が通知エンドポイントを呼ぶときの OIDC トークン用サービスアカウント                                                                                  |
 | `CLOUD_RUN_NOTIFICATION_URL`  | 書かない ※      | 通知送信エンドポイントの完全な URL（`https://<Cloud Run URL>/api/send-notification`）                                                                           |
 | `CLOUD_TASKS_DEBUG`           | 書かない ※      | `true` で Cloud Tasks のデバッグログを出力                                                                                                                      |
-| `CLOUD_RUN_JOB` など          | 書かない        | Cloud Run の実行環境が設定する。`.env` に書くとジョブは終了する                                                                                                 |
+| `CLOUD_RUN_JOB` など          | 書かない        | Cloud Run の実行環境が設定する。`CLOUD_RUN_JOB` を `.env` に書くとジョブは終了する                                                                              |
 
 ※ Cloud Run の `collect-tickets` ジョブでだけ読む（`CLOUD_RUN_JOB` があるときだけ）。手元では Cloud Tasks に登録しないので使わない。
 
