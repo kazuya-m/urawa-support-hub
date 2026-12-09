@@ -1,4 +1,5 @@
-const LOCAL_HOSTNAMES = ['127.0.0.1', 'localhost'];
+import { isLocalSupabaseUrl } from '@/config/local-run-guard.ts';
+
 const CHANNEL_TOKEN_PATTERN = /^[A-Za-z0-9+/=._-]+$/;
 const PORT_PATTERN = /^[1-9][0-9]{0,4}$/;
 
@@ -12,13 +13,6 @@ export interface SupabaseTarget {
 export type SupabaseTargetResult =
   | { ok: true; target: SupabaseTarget; source: 'shell' | '.env' }
   | { ok: false; reason: string };
-
-export function isLocalSupabaseUrl(value: string): boolean {
-  if (!URL.canParse(value)) return false;
-  const url = new URL(value);
-  return url.protocol === 'http:' && LOCAL_HOSTNAMES.includes(url.hostname) &&
-    url.username === '' && url.password === '';
-}
 
 export function resolveSupabaseTarget(
   shell: Record<string, string | undefined>,

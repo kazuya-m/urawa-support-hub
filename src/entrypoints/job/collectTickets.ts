@@ -1,5 +1,6 @@
 import { load } from '@std/dotenv';
 import { type AppConfig, getAppConfig } from '@/config/app-config.ts';
+import { checkJobTarget } from '@/config/local-run-guard.ts';
 import { getSupabaseAdminClient } from '@/config/supabase.ts';
 import { PlaywrightClient } from '@/infrastructure/clients/PlaywrightClient.ts';
 import { CloudTasksClient } from '@/infrastructure/clients/CloudTasksClient.ts';
@@ -35,11 +36,11 @@ function createCollectTicketsDeps(config: AppConfig): CollectTicketsDeps {
 }
 
 if (import.meta.main) {
-  await load({ export: true }).catch(() => ({}));
+  const dotenv = await load({ export: true }).catch(() => ({}));
   const config = getAppConfig();
   Deno.exit(
     await runJob(
-      { name: 'collect-tickets', ...config.cloudRunJob },
+      { name: 'collect-tickets', target: checkJobTarget(config, dotenv), ...config.cloudRunJob },
       () => collectTickets(createCollectTicketsDeps(config)),
     ),
   );

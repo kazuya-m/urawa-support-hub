@@ -11,7 +11,13 @@ export type BroadcastResult =
   | { kind: 'rejected'; status: number; detail: string }
   | { kind: 'retryable'; detail: string };
 
+export interface LineBotInfo {
+  displayName: string;
+  basicId: string;
+}
+
 const BROADCAST_URL = 'https://api.line.me/v2/bot/message/broadcast';
+const BOT_INFO_URL = 'https://api.line.me/v2/bot/info';
 const REQUEST_TIMEOUT_MS = 30_000;
 
 export class LineClient {
@@ -62,6 +68,26 @@ export class LineClient {
       return { kind: 'rejected', status: response.status, detail };
     }
     return { kind: 'retryable', detail };
+  }
+
+  async getBotInfo(): Promise<LineBotInfo> {
+    let response: Response;
+    try {
+      response = await fetch(BOT_INFO_URL, {
+        headers: { 'Authorization': `Bearer ${this.config.channelAccessToken}` },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch (error) {
+      throw new Error(
+        `LINE bot info request failed: ${error instanceof Error ? error.name : 'unknown'}`,
+      );
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error(`LINE bot info request failed: ${response.status}`);
+    }
+    const body = await response.json();
+    return { displayName: String(body.displayName), basicId: String(body.basicId) };
   }
 
   private headers(): Record<string, string> {
