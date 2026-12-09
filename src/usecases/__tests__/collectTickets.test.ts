@@ -8,9 +8,11 @@ import { Ticket } from '@/domain/entities/Ticket.ts';
 import type { UpcomingNotification } from '@/domain/notification.ts';
 import type { EnqueueResult } from '@/infrastructure/clients/CloudTasksClient.ts';
 import { AppError, DatabaseError, ErrorCodes } from '@/shared/errors/index.ts';
+import type { SiteCollectionResult } from '@/infrastructure/services/scraping/TicketCollectionService.ts';
 
 type StubOptions = {
   collected?: Ticket[] | Error;
+  sites?: SiteCollectionResult[];
   existing?: Map<string, Ticket> | Error;
   upsertManyError?: Error;
   beforeSale?: Ticket[] | Error;
@@ -29,10 +31,11 @@ function createDeps(options: StubOptions = {}) {
 
   const deps: CollectTicketsDeps = {
     ticketCollectionService: {
-      collectAllTickets: () =>
-        options.collected instanceof Error
-          ? Promise.reject(options.collected)
-          : Promise.resolve(options.collected ?? []),
+      collectAllTicketsBySite: () =>
+        options.collected instanceof Error ? Promise.reject(options.collected) : Promise.resolve(
+          options.sites ??
+            [{ serviceName: 'site', status: 'success', tickets: options.collected ?? [] }],
+        ),
     },
     ticketRepository: {
       findByIds: (ids) => {
@@ -281,7 +284,7 @@ Deno.test('collectTickets', async (t) => {
     const soon = beforeSaleTicket('soon', new Date('2025-03-02T10:00:00+09:00'));
     let scheduledBeforeCollection = 0;
     const { deps, calls } = createDeps({ beforeSale: [soon] });
-    deps.ticketCollectionService.collectAllTickets = () => {
+    deps.ticketCollectionService.collectAllTicketsBySite = () => {
       scheduledBeforeCollection = calls.schedule.length;
       return Promise.resolve([]);
     };
@@ -300,7 +303,7 @@ Deno.test('collectTickets', async (t) => {
       return reads === 1 ? Promise.reject(new Error('db blip')) : Promise.resolve([soon]);
     };
     let collections = 0;
-    deps.ticketCollectionService.collectAllTickets = () => {
+    deps.ticketCollectionService.collectAllTicketsBySite = () => {
       collections++;
       return Promise.resolve([]);
     };
@@ -611,5 +614,111 @@ Deno.test('collectTickets - ログ', async (t) => {
         metadata: { ticketCount: 1, fallbackReason: 'bulk_upsert_failed' },
       },
     });
+  });
+});
+
+Deno.test('collectTickets - サイトごとの結果', async (t) => {
+  const ticket = Ticket.fromExisting({
+    id: 'site-ticket-1',
+    matchName: 'Site Match',
+    matchDate: new Date('2024-12-01T10:00:00Z'),
+    homeTeam: null,
+    awayTeam: null,
+    competition: null,
+    venue: null,
+    ticketTypes: [],
+    ticketUrl: null,
+    saleStartDate: null,
+    saleEndDate: null,
+    saleStatus: 'on_sale',
+    createdAt: null,
+    updatedAt: null,
+    scrapedAt: new Date(),
+  });
+
+  await t.step(
+    'すべてのサイトが成功したら、サイトごとの件数を結果とまとめのログに載せる',
+    async () => {
+      const { deps } = createDeps({
+        sites: [
+          { serviceName: 'J-League', status: 'success', tickets: [ticket] },
+          { serviceName: 'Hiroshima', status: 'success', tickets: [] },
+        ],
+      });
+
+      let result: TicketCollectionResult | undefined;
+      const logs = await captureLogs(async () => {
+        result = await collectTickets(deps);
+      });
+
+      const sources = [
+        { serviceName: 'J-League', status: 'success', ticketsFound: 1 },
+        { serviceName: 'Hiroshima', status: 'success', ticketsFound: 0 },
+      ];
+      assertEquals(result?.sourceResults, sources);
+      const summary = logs.find((log) =>
+        typeof log.message === 'string' && log.message.startsWith('Ticket collection completed')
+      );
+      assertEquals((summary?.jsonPayload as { data: unknown }).data, { sources });
+      assertEquals(logs.filter((log) => log.severity === 'ERROR'), []);
+    },
+  );
+
+  await t.step(
+    '失敗したサイトがあれば、他のサイトの保存と通知の登録を終えてから AppError を投げる',
+    async () => {
+      const soon = beforeSaleTicket('soon', new Date('2025-03-02T10:00:00+09:00'));
+      const { deps, calls } = createDeps({
+        sites: [
+          { serviceName: 'J-League', status: 'success', tickets: [ticket] },
+          { serviceName: 'Hiroshima', status: 'failed', tickets: [], error: 'Timeout 10000ms' },
+        ],
+        beforeSale: [soon],
+      });
+
+      let error: AppError | undefined;
+      const logs = await captureLogs(async () => {
+        error = await assertRejects(() => collectTickets(deps), AppError);
+      });
+
+      assertEquals(calls.upsertMany.map((tickets) => tickets.map((t) => t.id)), [[
+        'site-ticket-1',
+      ]]);
+      assertEquals(calls.schedule.length, 6);
+      assertEquals(error?.code, ErrorCodes.SCRAPING_SERVICE_ERROR);
+      assertEquals(
+        error?.message,
+        '[TicketCollectionUseCase] Scraping failed for sources: Hiroshima',
+      );
+      const errorLogs = logs.filter((log) => log.severity === 'ERROR');
+      assertEquals(errorLogs.map((log) => log.message), [
+        'Ticket collection failed for some sources',
+      ]);
+      assertEquals(
+        (errorLogs[0].jsonPayload as { metadata: unknown }).metadata,
+        { failedSources: ['Hiroshima'] },
+      );
+    },
+  );
+
+  await t.step('サイトの失敗と通知の登録の失敗が重なったら、両方をエラーに含める', async () => {
+    const soon = beforeSaleTicket('soon', new Date('2025-03-02T10:00:00+09:00'));
+    const { deps } = createDeps({
+      sites: [{ serviceName: 'Hiroshima', status: 'failed', tickets: [], error: 'down' }],
+      beforeSale: [soon],
+      scheduleResult: () => Promise.reject(new Error('Cloud Tasks down')),
+    });
+
+    let error: AppError | undefined;
+    await captureLogs(async () => {
+      error = await assertRejects(() => collectTickets(deps), AppError);
+    });
+
+    assertEquals(error?.code, ErrorCodes.SCRAPING_SERVICE_ERROR);
+    assertEquals(
+      error?.message,
+      '[TicketCollectionUseCase] Scraping failed for sources: Hiroshima; ' +
+        '[TicketCollectionUseCase] Notification scheduling failed: 3 notifications',
+    );
   });
 });
