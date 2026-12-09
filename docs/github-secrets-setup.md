@@ -226,7 +226,7 @@ env:
 
 ## ローカル開発
 
-ローカル開発では GitHub Secrets ではなく `.env` / `.env.local` を使います。詳細は[セットアップガイド](setup-guide.md#2-環境変数ファイル)を参照してください。
+ローカル開発では GitHub Secrets ではなく、ローカルの Supabase だけを指す `.env` を使います。詳細は[セットアップガイド](setup-guide.md#2-環境変数ファイル)を参照してください。
 
 ## 参考
 

@@ -19,14 +19,15 @@ urawa-support-hub の環境変数と機密情報の管理方法です。変数�
 
 ## 保存場所
 
-| 環境                       | 保存場所                                                       | 機密情報の渡し方                                                                |
-| -------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| ローカル（直接起動）       | `.env`（`src/entrypoints/` の入口が `@std/dotenv` で読み込む） | ファイルに記載                                                                  |
-| ローカル（Docker Compose） | `.env.local`（`docker-compose.yml` の `env_file`）             | ファイルに記載                                                                  |
-| CI（GitHub Actions）       | GitHub Secrets                                                 | ワークフローの `env` で渡す（[GitHub Secrets設定](../github-secrets-setup.md)） |
-| 本番（Cloud Run）          | Google Secret Manager + Cloud Run の環境変数                   | `deploy.yml` の `--update-secrets` で Secret Manager から注入                   |
+| 環境                 | 保存場所                                                                                            | 機密情報の渡し方                                                                                |
+| -------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| ローカル             | `.env`（`src/entrypoints/` の入口が `@std/dotenv` で読み込む。Docker Compose も `env_file` で読む） | ローカルの Supabase の値だけをファイルに記載。LINE のトークンはファイルに書かず、シェルから渡す |
+| CI（GitHub Actions） | GitHub Secrets                                                                                      | ワークフローの `env` で渡す（[GitHub Secrets設定](../github-secrets-setup.md)）                 |
+| 本番（Cloud Run）    | Google Secret Manager + Cloud Run の環境変数                                                        | `deploy.yml` の `--update-secrets` で Secret Manager から注入                                   |
 
 `.gitignore` は `.env` と `.env.*` を除外し、`.env.example` だけをコミット対象にしています。
+
+`.env` はローカル専用です。本番の値（本番の Supabase の URL・キー、LINE のトークン、GCP の値）は手元に置きません。本番の処理は手元の `.env` を読まず、デプロイと migration は CI が行います。手元のジョブは、`SUPABASE_URL` がローカルでなければ実行しません（[セットアップガイド](../setup-guide.md#手元でジョブを動かすときの接続先)）。
 
 ### Cloud Run
 
@@ -77,22 +78,22 @@ GCP へのアクセスは Workload Identity Federation（GitHub Actions）と Cl
 
 ### 2. 開発時のルール
 
-- 実値を含む `.env` / `.env.local` をコミットしない
+- `.env` に本番の値を書かない。`.env` をコミットしない
 - チャットやメールで機密情報を共有しない
-- 新しい環境変数を追加したら `.env.example` と[セットアップガイド](../setup-guide.md)に追記する
+- 新しい環境変数を追加したら[セットアップガイド](../setup-guide.md#2-環境変数ファイル)の表に追記する。手元で使う変数だけを、ローカルの値で `.env.example` に追記する
 - ログに機密情報の値を出力しない
 
 ## トラブルシューティング
 
 **環境変数が読み込まれない**
 
-- `deno task dev:local` は `.env`、`deno task dev` は `.env.local` を読む。編集したファイルが正しいか確認する
+- シェルの環境変数は `.env` より優先される。シェルに古い値が残っていないか確認する
 - Docker Compose では `SUPABASE_URL` が `docker-compose.yml` で上書きされる
 
 **ファイル権限**
 
 ```bash
-chmod 600 .env .env.local
+chmod 600 .env
 ```
 
 ## 緊急時の対応
@@ -101,7 +102,7 @@ chmod 600 .env .env.local
 
 1. 漏洩したキーを発行元（Supabase ダッシュボード、LINE Developers コンソール）で再発行する
 2. Secret Manager に新しいバージョンを追加し、Cloud Run を再デプロイする（`deploy.yml` を手動実行）
-3. CI 用の GitHub Secrets とローカルの `.env` / `.env.local` を更新する
+3. CI 用の GitHub Secrets を更新する
 4. Cloud Logging で不審なアクセスがないか確認する
 
 **環境変数が原因のサービス障害**
@@ -114,14 +115,14 @@ chmod 600 .env .env.local
 
 ### 新しい環境のセットアップ
 
-- [ ] `.env.example` を `.env` / `.env.local` にコピーし、値を入力
-- [ ] `.env` / `.env.local` が Git の管理外であることを確認（`git status`）
+- [ ] `.env.example` を `.env` にコピーし、キーが `supabase status -o env` と同じか確認
+- [ ] `.env` が Git の管理外であることを確認（`git status`）
 - [ ] `GET /health` が `healthy` を返すことを確認
 
 ### 認証情報のローテーション
 
 - [ ] 発行元で新しい認証情報を生成
 - [ ] Secret Manager に新しいバージョンを追加し、Cloud Run を再デプロイ
-- [ ] GitHub Secrets とローカルの環境変数ファイルを更新
+- [ ] GitHub Secrets を更新
 - [ ] 通知送信などの動作を確認
 - [ ] 古い認証情報を無効化
