@@ -38,37 +38,42 @@ supabase status      # URL とキーを確認
 
 ### 2. 環境変数ファイル
 
-| ファイル     | 読み込む側                                                                                                                                                                                                                                     |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `.env`       | アプリ起動時に入口（`src/entrypoints/service/main.ts`・`src/entrypoints/job/*.ts`）が `@std/dotenv` で読み込む（`deno task dev:local`）。`deno task demo:verify-send` も読む（読み方は下の「通知の送信を LINE のテスト用チャネルで確かめる」） |
-| `.env.local` | `docker-compose.yml` の `env_file`（`deno task dev`）                                                                                                                                                                                          |
-
-どちらも `.gitignore` で除外されています。テンプレートは `.env.example` です。
+手元の環境変数は `.env` に書きます。`.env` は**ローカル専用**で、ローカルの Supabase だけを指します。本番の値（本番の Supabase の URL・キー、LINE のトークン、GCP の値、Cloud Run の URL）は書きません。
 
 ```bash
 cp .env.example .env
-cp .env.example .env.local
 ```
 
-`docker-compose.yml` は `SUPABASE_URL=http://host.docker.internal:54321` を上書きするため、`.env.local` で設定する必要はありません。
+- `.env.example` には、ローカルの Supabase の URL と、Supabase CLI の既定のサービスロールキー（`tests/utils/test-supabase.ts` と同じ値）が入っています。`supabase status -o env` の `SERVICE_ROLE_KEY` と違う場合は、その値に書き換えます
+- `.env` は、ジョブとサービスの入口（`src/entrypoints/`）が `@std/dotenv` で読み込みます。シェルの環境変数が優先されます。`deno task demo:verify-send` も読みます（読み方は下の「通知の送信を LINE のテスト用チャネルで確かめる」）
+- `deno task dev`（Docker Compose）も同じ `.env` を `env_file` で読みます。`SUPABASE_URL` は `docker-compose.yml` が `http://host.docker.internal:54321` に、`CLOUD_RUN_JOB` は空に上書きします
+- `.env` は `.gitignore`・`.dockerignore` で除外され、コミットにもイメージにも入りません。テストは `.env` を読みません（`deno task test` などに渡す値は下の「5. テスト」）
+
+本番の値は手元に置かず、次の場所にあります。本番の確認は `gcloud`・Cloud Console・Supabase のダッシュボードで行います。
+
+| 値                                                         | 置き場所                                                                            |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| 秘密の値（Supabase のサービスロールキー、LINE のトークン） | Secret Manager（[2. Cloud Run](#2-cloud-run)）                                      |
+| 秘密でない値（`SUPABASE_URL`・Cloud Tasks の設定）         | Cloud Run のサービス・ジョブの環境変数（[環境変数（初回のみ）](#環境変数初回のみ)） |
+| CI・デプロイ用の値                                         | GitHub Secrets（[GitHub Secrets設定](github-secrets-setup.md)）                     |
 
 アプリが読む環境変数:
 
-| 変数                          | 必須 | 用途                                                                                  |
-| ----------------------------- | ---- | ------------------------------------------------------------------------------------- |
-| `SUPABASE_URL`                | ✅   | Supabase の URL                                                                       |
-| `SUPABASE_SERVICE_ROLE_KEY`   | ✅   | Supabase のサービスロールキー（アプリは管理者クライアントで接続する）                 |
-| `SUPABASE_ANON_KEY`           |      | テスト用クライアントで使用                                                            |
-| `LINE_CHANNEL_ACCESS_TOKEN`   | ✅   | LINE Messaging API のチャンネルアクセストークン                                       |
-| `GC_PROJECT_ID`               | ※    | Cloud Tasks のプロジェクト ID                                                         |
-| `CLOUD_TASKS_LOCATION`        |      | Cloud Tasks のロケーション。未設定時は `GCP_REGION`、それもなければ `asia-northeast1` |
-| `CLOUD_TASKS_SERVICE_ACCOUNT` | ※    | Cloud Tasks が通知エンドポイントを呼ぶときの OIDC トークン用サービスアカウント        |
-| `CLOUD_RUN_NOTIFICATION_URL`  | ※    | 通知送信エンドポイントの完全な URL（`https://<Cloud Run URL>/api/send-notification`） |
-| `CLOUD_TASKS_DEBUG`           |      | `true` で Cloud Tasks のデバッグログを出力                                            |
-| `NODE_ENV`                    |      | `production` で本番動作。本番は `Dockerfile` で設定済み                               |
-| `PORT`                        |      | 待ち受けポート（既定 8080）                                                           |
+| 変数                          | `.env` に書くか | 用途                                                                                                                                                            |
+| ----------------------------- | --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SUPABASE_URL`                | 書く            | Supabase の URL（手元ではローカルの Supabase）                                                                                                                  |
+| `SUPABASE_SERVICE_ROLE_KEY`   | 書く            | Supabase のサービスロールキー（アプリは管理者クライアントで接続する）                                                                                           |
+| `NODE_ENV`                    | 書く            | `production` で本番動作。本番は `Dockerfile` で設定済み                                                                                                         |
+| `PORT`                        | 任意            | 待ち受けポート（既定 8080）                                                                                                                                     |
+| `LINE_CHANNEL_ACCESS_TOKEN`   | 書かない        | LINE Messaging API のチャンネルアクセストークン。手元では LINE のテスト用チャネルのものを、シェルから 1 回の実行だけに渡す（下の「3. アプリケーションの起動」） |
+| `GC_PROJECT_ID`               | 書かない ※      | Cloud Tasks のプロジェクト ID                                                                                                                                   |
+| `CLOUD_TASKS_LOCATION`        | 書かない ※      | Cloud Tasks のロケーション。未設定時は `GCP_REGION`、それもなければ `asia-northeast1`                                                                           |
+| `CLOUD_TASKS_SERVICE_ACCOUNT` | 書かない ※      | Cloud Tasks が通知エンドポイントを呼ぶときの OIDC トークン用サービスアカウント                                                                                  |
+| `CLOUD_RUN_NOTIFICATION_URL`  | 書かない ※      | 通知送信エンドポイントの完全な URL（`https://<Cloud Run URL>/api/send-notification`）                                                                           |
+| `CLOUD_TASKS_DEBUG`           | 書かない ※      | `true` で Cloud Tasks のデバッグログを出力                                                                                                                      |
+| `CLOUD_RUN_JOB` など          | 書かない        | Cloud Run の実行環境が設定する。`CLOUD_RUN_JOB` を `.env` に書くとジョブは終了する                                                                              |
 
-※ Cloud Run の `collect-tickets` ジョブでだけ必須。手元では Cloud Tasks に登録しないので使わない（下の「3. アプリケーションの起動」）。
+※ Cloud Run の `collect-tickets` ジョブでだけ読む（`CLOUD_RUN_JOB` があるときだけ）。手元では Cloud Tasks に登録しないので使わない。
 
 キュー名は `notifications` でコードに固定されています（`src/config/app-config.ts`）。
 
@@ -151,7 +156,7 @@ curl http://localhost:8080/health
 `deno task demo:verify-send`（`scripts/demo/verify-notification-send.ts`）は、ローカルの Supabase にテスト用チケットを 1 件入れてサービスを起動し、Cloud Tasks と同じ `POST /api/send-notification` を 2 回送ります。終わるとチケットを削除し、サービスを止めます。Cloud Tasks への登録は確かめません。オプションは `deno task demo:verify-send --help` で表示します。
 
 - 必要なもの: ローカル Supabase（migration 適用済み）、LINE のテスト用チャネル（友だちが自分だけ）のチャネルアクセストークン
-- `SUPABASE_URL`・`SUPABASE_SERVICE_ROLE_KEY` はシェルの環境変数から、なければ `.env` から読みます。2 つは同じ出どころにそろえます。URL がローカルでなければ、何もせずに終了します。スクリプトとサービスの Deno の権限も、ネットワークをローカルと LINE の API に限っています
+- `SUPABASE_URL`・`SUPABASE_SERVICE_ROLE_KEY` はシェルの環境変数から、なければ `.env` から読みます。2 つは同じ出どころにそろえます。`.env.example` から作った `.env` なら、そのまま使えます。URL がローカルでなければ、何もせずに終了します。スクリプトとサービスの Deno の権限も、ネットワークをローカルと LINE の API に限っています
 - トークンは `LINE_TEST_CHANNEL_ACCESS_TOKEN` でシェルから渡します。ファイルには書きません。`LINE_CHANNEL_ACCESS_TOKEN` と同じ値なら終了します
 - 送信前にチャネルの表示名と ID を表示し、確認を求めます。本番のチャネルでないことをここで確かめます
 
@@ -178,7 +183,8 @@ unset LINE_TEST_CHANNEL_ACCESS_TOKEN
 ### 5. テスト
 
 ```bash
-# 全テスト（統合テストはローカル Supabase が必要）
+# 全テスト（統合テストはローカル Supabase が必要。テストは .env を読まず、
+# SUPABASE_URL・SUPABASE_SERVICE_ROLE_KEY・SUPABASE_ANON_KEY がなければ Supabase CLI の既定の値を使う）
 deno test --allow-env --allow-net=127.0.0.1
 
 # ユニットテストのみ

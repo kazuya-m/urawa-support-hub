@@ -93,7 +93,10 @@ cd urawa-support-hub
 # ローカルSupabaseを起動
 deno task db:start
 
-# Docker開発環境を起動（.env.local が必要）
+# 環境変数ファイルを作る（ローカル専用。本番の値は書かない）
+cp .env.example .env
+
+# Docker開発環境を起動
 deno task dev
 
 # テスト実行
@@ -107,7 +110,7 @@ deno task pre-commit
 
 - アプリケーションコンテナ (ポート: 8080)
 
-環境変数と `.env` / `.env.local` の使い分けは[セットアップガイド](docs/setup-guide.md)を参照してください。
+環境変数と `.env` の扱いは[セットアップガイド](docs/setup-guide.md#2-環境変数ファイル)を参照してください。
 
 ### 開発コマンド
 

@@ -14,10 +14,11 @@ services:
       - ./tests:/app/tests
       - ./scripts:/app/scripts
     env_file:
-      - .env.local
+      - .env
     environment:
       - NODE_ENV=development
       - PORT=8080
+      - CLOUD_RUN_JOB=
       - SUPABASE_URL=http://host.docker.internal:54321
     # Supabaseローカル環境との連携
     extra_hosts:
