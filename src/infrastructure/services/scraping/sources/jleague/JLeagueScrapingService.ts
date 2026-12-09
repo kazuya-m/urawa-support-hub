@@ -10,7 +10,7 @@ import { CloudLogger } from '@/shared/logging/CloudLogger.ts';
 import { LogCategory } from '@/shared/logging/types.ts';
 import { getErrorMessage } from '@/shared/utils/errorUtils.ts';
 import {
-  allDetailPagesUnusable,
+  allDetailPagesFailed,
   countExclusions,
   findExclusionReason,
   type JLeagueDetailPageResult,
@@ -81,10 +81,8 @@ export class JLeagueScrapingService implements ISiteScrapingService {
         basicTickets,
       );
 
-      if (allDetailPagesUnusable(reasons)) {
-        throw new Error(
-          `All J-League detail pages failed or had no seat list (${reasons.length} pages)`,
-        );
+      if (allDetailPagesFailed(reasons)) {
+        throw new Error(`All J-League detail pages failed to load (${reasons.length} pages)`);
       }
 
       const tickets = await this.dataParser.parseMultipleToTickets(detailedTickets);
@@ -176,7 +174,10 @@ export class JLeagueScrapingService implements ISiteScrapingService {
         });
       }
 
-      const reason = findExclusionReason(ticket.matchName, detailInfo);
+      const reason = findExclusionReason(
+        detailInfo?.enhancedMatchName || ticket.matchName,
+        detailInfo,
+      );
       reasons.push(reason);
 
       if (reason === 'detail_structure_mismatch') {

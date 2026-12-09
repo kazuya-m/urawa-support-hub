@@ -19,10 +19,10 @@ export function findExclusionReason(
   detail: JLeagueDetailPageResult | null,
 ): JLeagueExclusionReason | null {
   if (!detail) return 'detail_failed';
-  if (detail.listWrapCount === 0) return 'detail_structure_mismatch';
   if (includesKeyword(matchName, J_LEAGUE_SCRAPING_CONFIG.specialKeywords)) {
     return 'special_match_name';
   }
+  if (detail.listWrapCount === 0) return 'detail_structure_mismatch';
   const hasAwaySeat = detail.ticketTypes.some((ticketType) =>
     !includesKeyword(ticketType, J_LEAGUE_SCRAPING_CONFIG.specialKeywords) &&
     includesKeyword(ticketType, J_LEAGUE_SCRAPING_CONFIG.awayKeywords)
@@ -45,7 +45,6 @@ export function countExclusions(
   return counts;
 }
 
-export function allDetailPagesUnusable(reasons: (JLeagueExclusionReason | null)[]): boolean {
-  return reasons.length > 0 &&
-    reasons.every((reason) => reason === 'detail_failed' || reason === 'detail_structure_mismatch');
+export function allDetailPagesFailed(reasons: (JLeagueExclusionReason | null)[]): boolean {
+  return reasons.length > 0 && reasons.every((reason) => reason === 'detail_failed');
 }

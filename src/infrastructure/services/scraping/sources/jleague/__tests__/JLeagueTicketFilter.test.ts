@@ -1,6 +1,6 @@
 import { assertEquals } from 'std/assert/mod.ts';
 import {
-  allDetailPagesUnusable,
+  allDetailPagesFailed,
   countExclusions,
   findExclusionReason,
 } from '../JLeagueTicketFilter.ts';
@@ -33,6 +33,13 @@ Deno.test('findExclusionReason', async (t) => {
     );
   });
 
+  await t.step('試合名に特別なキーワードがあれば、席種の一覧がなくても special_match_name', () => {
+    assertEquals(
+      findExclusionReason('駐車券 FC東京 vs 浦和レッズ', detail([], 0)),
+      'special_match_name',
+    );
+  });
+
   await t.step('席種の一覧はあるがアウェイ席がなければ no_away_seat', () => {
     assertEquals(findExclusionReason('FC東京 vs 浦和レッズ', detail([], 3)), 'no_away_seat');
   });
@@ -57,17 +64,20 @@ Deno.test('countExclusions', () => {
   );
 });
 
-Deno.test('allDetailPagesUnusable', async (t) => {
+Deno.test('allDetailPagesFailed', async (t) => {
   await t.step('詳細ページを見ていなければ false', () => {
-    assertEquals(allDetailPagesUnusable([]), false);
+    assertEquals(allDetailPagesFailed([]), false);
   });
 
-  await t.step('取得失敗と構造の不一致だけなら true', () => {
-    assertEquals(allDetailPagesUnusable(['detail_failed', 'detail_structure_mismatch']), true);
+  await t.step('すべて読み込みに失敗していれば true', () => {
+    assertEquals(allDetailPagesFailed(['detail_failed', 'detail_failed']), true);
+  });
+
+  await t.step('構造の不一致は読み込みの失敗に数えない', () => {
+    assertEquals(allDetailPagesFailed(['detail_failed', 'detail_structure_mismatch']), false);
   });
 
   await t.step('1 件でも詳細ページを読めていれば false', () => {
-    assertEquals(allDetailPagesUnusable(['detail_failed', 'no_away_seat']), false);
-    assertEquals(allDetailPagesUnusable(['detail_failed', null]), false);
+    assertEquals(allDetailPagesFailed(['detail_failed', null]), false);
   });
 });
