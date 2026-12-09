@@ -179,4 +179,45 @@ Deno.test('LineClient', async (t) => {
       { kind: 'retryable', detail: 'Signal timed out.' },
     );
   });
+
+  await t.step('getBotInfo: チャネルの表示名と ID を返す', async () => {
+    const fetchStub = stub(
+      globalThis,
+      'fetch',
+      () =>
+        Promise.resolve(
+          new Response(JSON.stringify({ displayName: 'テスト', basicId: '@test', userId: 'U1' }), {
+            status: 200,
+          }),
+        ),
+    );
+    try {
+      assertEquals(await new LineClient(mockConfig).getBotInfo(), {
+        displayName: 'テスト',
+        basicId: '@test',
+      });
+      assertEquals(fetchStub.calls[0].args[0], 'https://api.line.me/v2/bot/info');
+    } finally {
+      fetchStub.restore();
+    }
+  });
+
+  await t.step('getBotInfo: 2xx 以外と通信エラーは、トークンを含まないエラーにする', async () => {
+    const responses = [
+      () => Promise.resolve(new Response('unauthorized', { status: 401 })),
+      () => Promise.reject(new TypeError('invalid header value: test-channel-access-token')),
+    ];
+    for (const response of responses) {
+      const fetchStub = stub(globalThis, 'fetch', response);
+      try {
+        const error = await assertRejects(() => new LineClient(mockConfig).getBotInfo());
+        assertEquals(
+          error instanceof Error && error.message.includes(mockConfig.channelAccessToken),
+          false,
+        );
+      } finally {
+        fetchStub.restore();
+      }
+    }
+  });
 });
