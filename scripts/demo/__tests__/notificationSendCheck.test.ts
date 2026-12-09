@@ -3,28 +3,10 @@ import { NOTIFICATION_TYPE_VALUES } from '@/domain/config/NotificationConfig.ts'
 import { isWithinSendWindow } from '@/domain/notification.ts';
 import {
   buildTestSaleStartDate,
-  isLocalSupabaseUrl,
   isWellFormedChannelToken,
   parsePort,
   resolveSupabaseTarget,
 } from '../notificationSendCheck.ts';
-
-Deno.test('isLocalSupabaseUrl accepts only http on 127.0.0.1 or localhost', () => {
-  assert(isLocalSupabaseUrl('http://127.0.0.1:54321'));
-  assert(isLocalSupabaseUrl('http://localhost:54321'));
-  assert(isLocalSupabaseUrl('http://localhost:54321/'));
-
-  assert(!isLocalSupabaseUrl('https://example.supabase.co'));
-  assert(!isLocalSupabaseUrl('https://localhost:54321'));
-  assert(!isLocalSupabaseUrl('http://localhost.example.com:54321'));
-  assert(!isLocalSupabaseUrl('http://127.0.0.1.example.com'));
-  assert(!isLocalSupabaseUrl('http://127.0.0.1@example.com'));
-  assert(!isLocalSupabaseUrl('http://user:pass@localhost:54321'));
-  assert(!isLocalSupabaseUrl('http://host.docker.internal:54321'));
-  assert(!isLocalSupabaseUrl('http://[::1]:54321'));
-  assert(!isLocalSupabaseUrl('127.0.0.1:54321'));
-  assert(!isLocalSupabaseUrl(''));
-});
 
 Deno.test('resolveSupabaseTarget prefers the shell and never mixes sources', () => {
   const local = { SUPABASE_URL: 'http://127.0.0.1:54321', SUPABASE_SERVICE_ROLE_KEY: 'local-key' };

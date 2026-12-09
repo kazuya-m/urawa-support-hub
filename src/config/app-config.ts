@@ -23,6 +23,7 @@ export interface CloudRunJobConfig {
 
 export interface AppConfig {
   nodeEnv?: string;
+  runsInCloudRunJob: boolean;
   cloudTasks: CloudTasksConfig | null;
   line: LineClientConfig;
   supabase: SupabaseConfig;
@@ -30,9 +31,11 @@ export interface AppConfig {
   cloudRunJob: CloudRunJobConfig;
 }
 
+// CLOUD_RUN_JOB は Cloud Run のジョブの実行環境だけが設定する
+const runsInCloudRunJob = (): boolean => Boolean(Deno.env.get('CLOUD_RUN_JOB'));
+
 const getCloudTasksConfig = (): CloudTasksConfig | null => {
-  // CLOUD_RUN_JOB は Cloud Run のジョブの実行環境だけが設定する
-  if (!Deno.env.get('CLOUD_RUN_JOB')) return null;
+  if (!runsInCloudRunJob()) return null;
   return {
     projectId: Deno.env.get('GC_PROJECT_ID') || '',
     location: Deno.env.get('CLOUD_TASKS_LOCATION') || Deno.env.get('GCP_REGION') ||
@@ -46,6 +49,7 @@ const getCloudTasksConfig = (): CloudTasksConfig | null => {
 
 export const getAppConfig = (): AppConfig => ({
   nodeEnv: Deno.env.get('NODE_ENV'),
+  runsInCloudRunJob: runsInCloudRunJob(),
   cloudTasks: getCloudTasksConfig(),
   line: {
     channelAccessToken: Deno.env.get('LINE_CHANNEL_ACCESS_TOKEN') || '',
