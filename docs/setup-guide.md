@@ -98,8 +98,8 @@ deno task job:send-summary
 - `deno.json` の `job:*` タスクは、Deno の権限でネットワークをローカル（`send-summary` は LINE の API も）に限り、`--no-prompt` で権限を聞かずに失敗させます。スクレイピング対象のサイトへの接続は、Playwright が起動する Chromium（子プロセス）が行うので、この制限を受けません
 - 収集は Cloud Tasks に通知タスクを登録しません。登録しなかった実行では、`Notification scheduler is not configured; notifications are not scheduled` の warning を 1 回出し、`Notifications scheduled (...)` のログに `not scheduled` の件数を出します。収集は成功として終わります
 - 月次サマリーは、送る前に送信先の LINE チャネルの表示名と ID を表示し、確認を求めます。確認しなければ送りません。端末から実行していないときも送りません
-- `CLOUD_RUN_JOB` を `.env` やシェルで設定しないでください。`.env` に書いた場合は終了します。シェルで設定した場合は本番と判定し、確認なしで実行します（`deno task` から実行していれば、ネットワークの制限で本番には届きません）
-- ジョブは Docker Compose のコンテナの中では実行できません。コンテナの `SUPABASE_URL` は `http://host.docker.internal:54321` で、ローカルと判定しないためです
+- `CLOUD_RUN_JOB` を `.env` やシェルで設定しないでください。`.env` に書いた場合は終了します。シェルで設定した場合は本番と判定し、URL の検査も LINE の確認もせずに実行します。`deno task` から実行していればネットワークの制限で本番の DB には届きませんが、月次サマリーは `LINE_CHANNEL_ACCESS_TOKEN` のチャネルに確認なしで送ります
+- ジョブは Docker Compose のコンテナの中では止まります。コンテナの `SUPABASE_URL` は `http://host.docker.internal:54321` で、ローカルと判定しないためです
 
 月次サマリーを LINE のテスト用チャネルで確かめるときは、トークンをファイルに書かず、シェルから 1 回の実行だけに渡します。
 
