@@ -213,14 +213,15 @@ async function upsertCollectedTickets(
   for (const ticket of tickets) {
     const existingTicket = existingTicketsMap.get(ticket.id) || null;
 
-    if (existingTicket && ticket.hasSameBusinessData(existingTicket)) {
+    const ticketToUpsert = existingTicket ? existingTicket.mergeWith(ticket) : ticket;
+
+    if (existingTicket && ticketToUpsert.hasSameBusinessData(existingTicket)) {
       unchangedResults.push({
         ticket,
         previousTicket: existingTicket,
         hasChanges: false,
       });
     } else {
-      const ticketToUpsert = existingTicket ? existingTicket.mergeWith(ticket) : ticket;
       ticketsToUpsert.push(ticketToUpsert);
       ticketMetadataMap.set(ticketToUpsert.id, {
         original: ticket,
@@ -397,6 +398,9 @@ function logTicketUpsertResult(result: TicketUpsertResult): void {
     metadata: {
       operation: action,
       hasChanges,
+      ...(previousTicket && hasChanges && {
+        changedFields: ticket.changedBusinessFields(previousTicket),
+      }),
     },
   };
 
