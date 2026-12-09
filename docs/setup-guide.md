@@ -83,17 +83,41 @@ deno task dev:down
 # Docker を使わずに直接起動（通知送信のサービス）
 deno task dev:local
 
-# ジョブを直接実行する（収集は Playwright を動かすための権限付き。月次サマリーは LINE に実際に送信される）
+# ジョブを直接実行する（接続先は下記）
 deno task job:collect-tickets
 deno task job:send-summary
 ```
 
-手元で収集（`job:collect-tickets`）を動かしても、通知タスクは Cloud Tasks に登録しません。登録するのは、Cloud Run のジョブの実行環境が設定する `CLOUD_RUN_JOB` があるときだけです（判定は `src/config/app-config.ts`）。`NODE_ENV` は `Dockerfile` で `production` に固定されており、イメージを手元で動かした場合と区別できないため使いません。
+#### 手元でジョブを動かすときの接続先
 
-- 手元では `GC_PROJECT_ID` や `gcloud` の認証が本番を指していても、本番のキューにタスクは積まれず、LINE にも送られません
-- 登録しなかった実行では、`Notification scheduler is not configured; notifications are not scheduled` の warning を 1 回出し、`Notifications scheduled (...)` のログに `not scheduled` の件数を出します。収集は成功として終わります
-- `CLOUD_RUN_JOB` を `.env` やシェルで設定しないでください。設定すると、手元からでも Cloud Tasks に登録します
-- 収集は DB には書き込みます。`.env` の `SUPABASE_URL` が本番を指していれば、本番の DB に書き込みます
+ジョブの入口は、Cloud Run のジョブの実行環境が設定する `CLOUD_RUN_JOB` で、本番か手元かを判定します（判定は `src/config/app-config.ts` と `src/config/local-run-guard.ts`）。`NODE_ENV` は `Dockerfile` で `production` に固定されており、イメージを手元で動かした場合と区別できないため使いません。
+
+`CLOUD_RUN_JOB` がない手元では、次のようにして本番に書き込む・送ることを防ぎます。
+
+- `SUPABASE_URL` がローカル（`http://127.0.0.1`・`http://localhost`）でなければ、何もせずに終了コード 1 で終わります。ログは `Job <ジョブ名> refused` です。`.env` やシェルが本番を指していても、本番の DB には書き込みません
+- `deno.json` の `job:*` タスクは、Deno の権限でネットワークをローカル（`send-summary` は LINE の API も）に限り、`--no-prompt` で権限を聞かずに失敗させます。スクレイピング対象のサイトへの接続は、Playwright が起動する Chromium（子プロセス）が行うので、この制限を受けません
+- 収集は Cloud Tasks に通知タスクを登録しません。登録しなかった実行では、`Notification scheduler is not configured; notifications are not scheduled` の warning を 1 回出し、`Notifications scheduled (...)` のログに `not scheduled` の件数を出します。収集は成功として終わります
+- 月次サマリーは、送る前に送信先の LINE チャネルの表示名と ID を表示し、確認を求めます。確認しなければ送りません。端末から実行していないときも送りません
+- `CLOUD_RUN_JOB` を `.env` やシェルで設定しないでください。`.env` に書いた場合は終了します。シェルで設定した場合は本番と判定し、確認なしで実行します（`deno task` から実行していれば、ネットワークの制限で本番には届きません）
+- ジョブは Docker Compose のコンテナの中では実行できません。コンテナの `SUPABASE_URL` は `http://host.docker.internal:54321` で、ローカルと判定しないためです
+
+月次サマリーを LINE のテスト用チャネルで確かめるときは、トークンをファイルに書かず、シェルから 1 回の実行だけに渡します。
+
+```fish
+# fish
+begin
+  read --local --export --silent --prompt-str 'token: ' LINE_CHANNEL_ACCESS_TOKEN
+  deno task job:send-summary
+end
+```
+
+```bash
+# bash / zsh
+printf 'token: '; read -rs LINE_CHANNEL_ACCESS_TOKEN; echo
+export LINE_CHANNEL_ACCESS_TOKEN
+deno task job:send-summary
+unset LINE_CHANNEL_ACCESS_TOKEN
+```
 
 | サービス         | ポート |
 | ---------------- | ------ |
@@ -158,7 +182,7 @@ unset LINE_TEST_CHANNEL_ACCESS_TOKEN
 deno test --allow-env --allow-net=127.0.0.1
 
 # ユニットテストのみ
-deno test src/
+deno task test:unit
 
 # 統合テストのみ
 deno test tests/integration/ --allow-env --allow-net=127.0.0.1
@@ -414,6 +438,7 @@ Docker Compose から接続する場合は、`SUPABASE_URL` が `host.docker.int
 
 **通知タスクが作成されない**
 
+- ジョブのログに `Job <ジョブ名> refused` の ERROR が出て終了コード 1 で終わっていれば、`CLOUD_RUN_JOB` がない環境で、`SUPABASE_URL` がローカルでないと判定され、何もせずに終了している（理由はログの `reason`）。Cloud Run のジョブでは実行環境が `CLOUD_RUN_JOB` を設定するので、本番で出た場合は判定（`src/config/app-config.ts`・`src/config/local-run-guard.ts`）を確かめる
 - 収集ジョブのログに `Notification scheduler is not configured; notifications are not scheduled` の warning が出ていれば、`CLOUD_RUN_JOB` がない環境と判定され、通知を登録していない。Cloud Run のジョブでは実行環境が `CLOUD_RUN_JOB` を設定するので、本番で出た場合は判定（`src/config/app-config.ts`）を確かめる
 - 収集処理は 48 時間以内に送る通知だけを登録する。それより先の通知は、範囲に入った日の収集で登録される
 - `CLOUD_RUN_NOTIFICATION_URL` が未設定だと、通知の登録が失敗して収集ジョブが終了コード 1 で失敗する（48 時間以内に送る通知がない日は登録しないので、成功のまま気づかない）
