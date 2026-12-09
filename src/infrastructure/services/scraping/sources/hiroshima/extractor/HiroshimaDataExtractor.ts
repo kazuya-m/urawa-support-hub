@@ -12,8 +12,31 @@ import type { ElementHandle } from 'playwright';
  * サンフレッチェ広島公式サイトからのデータ抽出クラス
  * 浦和レッズ戦のみを抽出（すべてアウェイチケット確定）
  */
+export interface HiroshimaExtractionStats {
+  rows: number;
+  urawaRows: number;
+  excluded: {
+    missing_match_date: number;
+    kickoff_undecided: number;
+    missing_sale_status: number;
+    row_error: number;
+  };
+}
+
+const emptyStats = (): HiroshimaExtractionStats => ({
+  rows: 0,
+  urawaRows: 0,
+  excluded: {
+    missing_match_date: 0,
+    kickoff_undecided: 0,
+    missing_sale_status: 0,
+    row_error: 0,
+  },
+});
+
 export class HiroshimaDataExtractor {
   private warnings: string[] = [];
+  private stats: HiroshimaExtractionStats = emptyStats();
 
   constructor(
     private readonly config: HiroshimaSchedulePageConfig,
@@ -22,10 +45,12 @@ export class HiroshimaDataExtractor {
 
   async extractTickets(page: IPage): Promise<HiroshimaRawTicketData[]> {
     const tickets: HiroshimaRawTicketData[] = [];
+    this.stats = emptyStats();
 
     try {
       // テーブル行を取得
       const rowElements = await this.getTableRows(page);
+      this.stats.rows = rowElements.length;
 
       if (rowElements.length === 0) {
         this.addWarning('No ticket rows found');
@@ -60,6 +85,7 @@ export class HiroshimaDataExtractor {
             // 浦和戦でなければスキップ
             continue;
           }
+          this.stats.urawaRows++;
 
           // 浦和戦の場合のみ詳細データを抽出
           const rowData = await this.extractRowData(rowElement, saleDate);
@@ -67,6 +93,7 @@ export class HiroshimaDataExtractor {
             tickets.push(rowData);
           }
         } catch (error) {
+          this.stats.excluded.row_error++;
           this.addWarning(`Failed to extract data from row: ${error}`);
           CloudLogger.warning('Failed to extract ticket data', {
             category: LogCategory.TICKET_COLLECTION,
@@ -123,11 +150,14 @@ export class HiroshimaDataExtractor {
       // 1番目のtdから試合情報を取得
       const matchInfo = await this.extractMatchInfo(rowElement);
       if (!matchInfo.date) {
+        this.stats.excluded.missing_match_date++;
+        this.addWarning('Match date not found in Urawa row');
         return null;
       }
 
       // 日程が未定（候補日が複数、キックオフ時刻未定）の試合は取得しない。確定後に改めて取得する
       if (matchInfo.kickoffUndecided) {
+        this.stats.excluded.kickoff_undecided++;
         CloudLogger.info('Skipping Urawa match with undecided kickoff time', {
           category: LogCategory.TICKET_COLLECTION,
           context: {
@@ -150,6 +180,7 @@ export class HiroshimaDataExtractor {
       // 販売状況を取得
       const saleStatus = await this.extractText(rowElement, this.config.selectors.ticketStatus);
       if (!saleStatus) {
+        this.stats.excluded.missing_sale_status++;
         this.addWarning('Sale status not found');
         return null;
       }
@@ -166,6 +197,7 @@ export class HiroshimaDataExtractor {
         ticketTypes: ['ビジター席'], // サンフレッチェ広島公式サイトなので確定でビジター席
       };
     } catch (error) {
+      this.stats.excluded.row_error++;
       this.addWarning(`Row data extraction failed: ${error}`);
       return null;
     }
@@ -316,6 +348,10 @@ export class HiroshimaDataExtractor {
         warning: message,
       },
     });
+  }
+
+  getExtractionStats(): HiroshimaExtractionStats {
+    return structuredClone(this.stats);
   }
 
   getAndClearWarnings(): string[] {
