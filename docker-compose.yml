@@ -14,7 +14,7 @@ services:
       - ./tests:/app/tests
       - ./scripts:/app/scripts
     env_file:
-      - .env.local
+      - .env
     environment:
       - NODE_ENV=development
       - PORT=8080
