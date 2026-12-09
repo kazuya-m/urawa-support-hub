@@ -55,12 +55,14 @@ class PlaywrightPage implements IPage {
  */
 export class PlaywrightClient {
   private browser: Browser | null = null;
+  private navigationTimeout = 30000;
 
   async launch(timeout = 30000): Promise<void> {
     this.browser = await chromium.launch({
       headless: true, // 一旦headlessに戻す
       timeout,
     });
+    this.navigationTimeout = timeout;
   }
 
   async createPage(timeout = 30000): Promise<IPage> {
@@ -73,6 +75,7 @@ export class PlaywrightClient {
 
     // タイムアウト設定
     page.setDefaultTimeout(timeout);
+    page.setDefaultNavigationTimeout(this.navigationTimeout);
 
     return new PlaywrightPage(page);
   }
