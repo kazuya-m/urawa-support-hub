@@ -8,6 +8,24 @@ import { JLeagueDataParser } from './parser/JLeagueDataParser.ts';
 import type { BrowserManager } from '@/infrastructure/services/scraping/shared/BrowserManager.ts';
 import { CloudLogger } from '@/shared/logging/CloudLogger.ts';
 import { LogCategory } from '@/shared/logging/types.ts';
+import { getErrorMessage } from '@/shared/utils/errorUtils.ts';
+import {
+  allDetailPagesUnusable,
+  countExclusions,
+  findExclusionReason,
+  type JLeagueDetailPageResult,
+  type JLeagueExclusionReason,
+} from './JLeagueTicketFilter.ts';
+
+type MatchDateTimeIssue = 'element_not_found' | 'date_or_time_missing' | 'extraction_error';
+
+interface DetailPageInfo extends JLeagueDetailPageResult {
+  saleDate: string | null;
+  enhancedMatchName?: string;
+  competition?: string;
+  enhancedMatchDateTime?: string;
+  matchDateTimeIssue?: MatchDateTimeIssue;
+}
 
 /**
  * J-League統合スクレイピングサービス
@@ -51,16 +69,25 @@ export class JLeagueScrapingService implements ISiteScrapingService {
 
       await this.waitForTicketContent(page);
 
-      // 一覧ページで基本情報を取得
       const basicTickets = await this.dataExtractor.extractTickets(page);
+      const extractionWarnings = this.dataExtractor.getAndClearWarnings();
+      this.logExtractionWarnings(extractionWarnings);
+      if (basicTickets.length === 0 && extractionWarnings.length === 0) {
+        await this.logTicketListNotFound(page);
+      }
 
-      // 詳細ページで情報を補強
-      const detailedTickets = await this.enrichWithDetailedInfo(page, basicTickets);
+      const { tickets: detailedTickets, reasons } = await this.enrichWithDetailedInfo(
+        page,
+        basicTickets,
+      );
 
-      // 統一されたTicket[]に変換
+      if (allDetailPagesUnusable(reasons)) {
+        throw new Error(
+          `All J-League detail pages failed or had no seat list (${reasons.length} pages)`,
+        );
+      }
+
       const tickets = await this.dataParser.parseMultipleToTickets(detailedTickets);
-
-      this.dataExtractor.getAndClearWarnings();
 
       CloudLogger.info('Ticket collection completed', {
         category: LogCategory.TICKET_COLLECTION,
@@ -70,6 +97,11 @@ export class JLeagueScrapingService implements ISiteScrapingService {
         metadata: {
           source: 'jleague',
           totalCollected: tickets.length,
+          listed: basicTickets.length,
+          excluded: {
+            ...countExclusions(reasons),
+            parse_failed: detailedTickets.length - tickets.length,
+          },
         },
       });
 
@@ -95,90 +127,104 @@ export class JLeagueScrapingService implements ISiteScrapingService {
     );
   }
 
+  private logExtractionWarnings(warnings: string[]): void {
+    if (warnings.length === 0) return;
+    CloudLogger.warning('J-League list extraction warnings', {
+      category: LogCategory.TICKET_COLLECTION,
+      context: { stage: 'data_extraction' },
+      metadata: { source: 'jleague', count: warnings.length, warnings },
+    });
+  }
+
+  private async logTicketListNotFound(page: IPage): Promise<void> {
+    let awayTabFound = false;
+    for (const selector of J_LEAGUE_SCRAPING_CONFIG.listPage.selectors.awayTab) {
+      if (await page.$(selector).catch(() => null)) {
+        awayTabFound = true;
+        break;
+      }
+    }
+    CloudLogger.warning('Ticket list not found', {
+      category: LogCategory.TICKET_COLLECTION,
+      context: { stage: 'list_page' },
+      metadata: { source: 'jleague', awayTabFound },
+    });
+  }
+
   private async enrichWithDetailedInfo(
     page: IPage,
     basicTickets: JLeagueRawTicketData[],
-  ): Promise<JLeagueRawTicketData[]> {
-    const enrichedTickets: JLeagueRawTicketData[] = [];
+  ): Promise<{ tickets: JLeagueRawTicketData[]; reasons: (JLeagueExclusionReason | null)[] }> {
+    const tickets: JLeagueRawTicketData[] = [];
+    const reasons: (JLeagueExclusionReason | null)[] = [];
 
-    // 全チケットの詳細情報を取得
     for (const ticket of basicTickets) {
       if (!ticket.ticketUrl) {
         continue;
       }
 
+      let detailInfo: DetailPageInfo | null = null;
       try {
-        // 詳細ページにアクセス
         await this.browserManager.navigateToPage(page, ticket.ticketUrl);
-
-        // 詳細情報を取得
-        const detailInfo = await this.extractTicketDetailsFromPage(page);
-
-        // 基本情報と詳細情報をマージ
-        const enrichedTicket: JLeagueRawTicketData = {
-          ...ticket,
-          matchName: detailInfo.enhancedMatchName || ticket.matchName,
-          enhancedMatchDateTime: detailInfo.enhancedMatchDateTime,
-          competition: detailInfo.competition,
-          saleDate: detailInfo.saleDate || undefined,
-          ticketTypes: detailInfo.ticketTypes,
-        };
-
-        enrichedTickets.push(enrichedTicket);
-      } catch {
-        // 詳細取得失敗時は基本情報のみで追加
-        enrichedTickets.push(ticket);
+        detailInfo = await this.extractTicketDetailsFromPage(page);
+      } catch (error) {
+        CloudLogger.warning('Failed to load J-League detail page', {
+          category: LogCategory.TICKET_COLLECTION,
+          context: { stage: 'detail_page' },
+          metadata: { source: 'jleague', matchName: ticket.matchName, ticketUrl: ticket.ticketUrl },
+          error: { message: getErrorMessage(error) },
+        });
       }
+
+      const reason = findExclusionReason(ticket.matchName, detailInfo);
+      reasons.push(reason);
+
+      if (reason === 'detail_structure_mismatch') {
+        CloudLogger.warning('J-League detail page has no seat list', {
+          category: LogCategory.TICKET_COLLECTION,
+          context: { stage: 'detail_page' },
+          metadata: { source: 'jleague', matchName: ticket.matchName, ticketUrl: ticket.ticketUrl },
+        });
+      }
+
+      if (reason || !detailInfo) {
+        continue;
+      }
+
+      if (detailInfo.matchDateTimeIssue) {
+        CloudLogger.warning('J-League detail page match date/time not found', {
+          category: LogCategory.TICKET_COLLECTION,
+          context: { stage: 'detail_page' },
+          metadata: {
+            source: 'jleague',
+            matchName: ticket.matchName,
+            ticketUrl: ticket.ticketUrl,
+            reason: detailInfo.matchDateTimeIssue,
+            fallback: ticket.matchDate ? 'list_page_date' : 'reference_date',
+          },
+        });
+      }
+
+      tickets.push({
+        ...ticket,
+        matchName: detailInfo.enhancedMatchName || ticket.matchName,
+        enhancedMatchDateTime: detailInfo.enhancedMatchDateTime,
+        competition: detailInfo.competition,
+        saleDate: detailInfo.saleDate || undefined,
+        ticketTypes: detailInfo.ticketTypes,
+      });
     }
 
-    // 詳細情報取得後にアウェイ判定を実行
-    const filteredTickets = enrichedTickets.filter((ticket) => this.isAwayTicket(ticket));
-
-    return filteredTickets;
+    return { tickets, reasons };
   }
 
-  private isAwayTicket(ticket: JLeagueRawTicketData): boolean {
-    // 試合名自体に特別キーワード（駐車券、企画チケットなど）が含まれている場合は除外
-    const matchNameHasSpecialKeyword = J_LEAGUE_SCRAPING_CONFIG.specialKeywords.some((
-      keyword: string,
-    ) => ticket.matchName.toLowerCase().includes(keyword.toLowerCase()));
-
-    if (matchNameHasSpecialKeyword) {
-      return false;
-    }
-
-    // 通常のアウェイ席（ビジター席、アウェイ席、ミックス席）をフィルタリング
-    const validAwayTicketTypes = ticket.ticketTypes.filter((ticketType: string) => {
-      // 特別席（車椅子席、駐車券など）は除外
-      const isSpecialSeat = J_LEAGUE_SCRAPING_CONFIG.specialKeywords.some((keyword: string) =>
-        ticketType.toLowerCase().includes(keyword.toLowerCase())
-      );
-
-      // アウェイ関連キーワードを含む席種のみ対象
-      const isAwayRelated = J_LEAGUE_SCRAPING_CONFIG.awayKeywords.some((keyword: string) =>
-        ticketType.toLowerCase().includes(keyword.toLowerCase())
-      );
-
-      return !isSpecialSeat && isAwayRelated;
-    });
-
-    const hasValidAwaySeats = validAwayTicketTypes.length > 0;
-
-    return hasValidAwaySeats;
-  }
-
-  private async extractTicketDetailsFromPage(page: IPage): Promise<{
-    saleDate: string | null;
-    ticketTypes: string[];
-    enhancedMatchName?: string;
-    competition?: string;
-    enhancedMatchDateTime?: string;
-  }> {
+  private async extractTicketDetailsFromPage(page: IPage): Promise<DetailPageInfo> {
     const ticketTypes: string[] = [];
     let saleDate: string | null = null;
     let enhancedMatchName: string | undefined;
     let competition: string | undefined;
     let enhancedMatchDateTime: string | undefined;
+    let matchDateTimeIssue: MatchDateTimeIssue | undefined;
 
     try {
       // 試合名と大会名を取得
@@ -220,10 +266,14 @@ export class JLeagueScrapingService implements ISiteScrapingService {
 
         if (dateText?.trim() && timeText?.trim()) {
           enhancedMatchDateTime = `${dateText.trim()} ${timeText.trim()}`;
+        } else {
+          matchDateTimeIssue = 'date_or_time_missing';
         }
+      } else {
+        matchDateTimeIssue = 'element_not_found';
       }
     } catch (_error) {
-      // datetime抽出に失敗した場合のフォールバック処理
+      matchDateTimeIssue = 'extraction_error';
     }
 
     // 新DOM構造: .list-wrap コンテナから座席種別と発売日時を取得
@@ -288,9 +338,11 @@ export class JLeagueScrapingService implements ISiteScrapingService {
     return {
       saleDate,
       ticketTypes,
+      listWrapCount: listWraps.length,
       enhancedMatchName,
       competition,
       enhancedMatchDateTime,
+      matchDateTimeIssue,
     };
   }
 }
