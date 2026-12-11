@@ -475,6 +475,67 @@ Deno.test('collectTickets - 集計とエラーの握りつぶし', async (t) => 
   });
 
   await t.step(
+    '販売開始後に発売開始日時が取れなくなっただけの既存チケットは unchanged として数え、upsert しない',
+    async () => {
+      const base = await futureTicket();
+      const existing = Ticket.fromExisting({
+        ...base.toPlainObject(),
+        saleStatus: 'on_sale',
+        saleEndDate: new Date(Date.now() + 20 * day),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const collected = Ticket.fromExisting({
+        ...existing.toPlainObject(),
+        saleStartDate: null,
+        createdAt: null,
+        updatedAt: null,
+        scrapedAt: new Date(),
+      });
+      const { deps, calls } = createDeps({
+        collected: [collected],
+        existing: new Map([[existing.id, existing]]),
+      });
+
+      const result = await collectTickets(deps);
+
+      assertEquals(result.updatedTickets, 0);
+      assertEquals(result.unchangedTickets, 1);
+      assertEquals(calls.upsertMany.length, 0);
+    },
+  );
+
+  await t.step(
+    '発売開始日時が取れず販売状況が変わった既存チケットは、発売開始日時を残して updated として数える',
+    async () => {
+      const base = await futureTicket();
+      const existing = Ticket.fromExisting({
+        ...base.toPlainObject(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const collected = Ticket.fromExisting({
+        ...existing.toPlainObject(),
+        saleStartDate: null,
+        saleStatus: 'on_sale',
+        createdAt: null,
+        updatedAt: null,
+      });
+      const { deps, calls } = createDeps({
+        collected: [collected],
+        existing: new Map([[existing.id, existing]]),
+      });
+
+      const result = await collectTickets(deps);
+
+      assertEquals(result.updatedTickets, 1);
+      assertEquals(calls.upsertMany.length, 1);
+      assertEquals(calls.upsertMany[0][0].saleStartDate, existing.saleStartDate);
+      assertEquals(calls.upsertMany[0][0].saleStatus, 'on_sale');
+    },
+  );
+
+  await t.step(
     '一括 upsert の後の個別 upsert が失敗したチケットは failed として数える',
     async () => {
       const ticket = await futureTicket();
