@@ -398,9 +398,6 @@ function logTicketUpsertResult(result: TicketUpsertResult): void {
     metadata: {
       operation: action,
       hasChanges,
-      ...(previousTicket && hasChanges && {
-        changedFields: ticket.changedBusinessFields(previousTicket),
-      }),
     },
   };
 

@@ -20,13 +20,6 @@ interface TicketProps {
   saleStatus: SaleStatus | null;
 }
 
-const SYSTEM_FIELDS: ReadonlySet<keyof TicketProps> = new Set([
-  'id',
-  'createdAt',
-  'updatedAt',
-  'scrapedAt',
-]);
-
 export class Ticket {
   private readonly props: TicketProps;
 
@@ -143,17 +136,23 @@ export class Ticket {
 
   hasSameBusinessData(other: Ticket | null): boolean {
     if (!other) return false;
-    return this.changedBusinessFields(other).length === 0;
-  }
 
-  changedBusinessFields(other: Ticket): (keyof TicketProps)[] {
-    const fields = new Set([
-      ...Object.keys(this.props),
-      ...Object.keys(other.props),
-    ] as (keyof TicketProps)[]);
-    return [...fields].filter((field) =>
-      !SYSTEM_FIELDS.has(field) && !fastDeepEqual(this.props[field], other.props[field])
-    );
+    const {
+      id: _id,
+      createdAt: _createdAt,
+      updatedAt: _updatedAt,
+      scrapedAt: _scrapedAt,
+      ...thisBusinessData
+    } = this.props;
+    const {
+      id: _otherId,
+      createdAt: _otherCreatedAt,
+      updatedAt: _otherUpdatedAt,
+      scrapedAt: _otherScrapedAt,
+      ...otherBusinessData
+    } = other.props;
+
+    return fastDeepEqual(thisBusinessData, otherBusinessData);
   }
 
   mergeWith(newTicket: Ticket): Ticket {

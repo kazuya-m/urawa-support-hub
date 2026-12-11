@@ -524,18 +524,12 @@ Deno.test('collectTickets - 集計とエラーの握りつぶし', async (t) => 
         existing: new Map([[existing.id, existing]]),
       });
 
-      const logs = await captureLogs(() => collectTickets(deps));
+      const result = await collectTickets(deps);
 
+      assertEquals(result.updatedTickets, 1);
       assertEquals(calls.upsertMany.length, 1);
       assertEquals(calls.upsertMany[0][0].saleStartDate, existing.saleStartDate);
       assertEquals(calls.upsertMany[0][0].saleStatus, 'on_sale');
-      const updatedLog = logs.find((log) =>
-        typeof log.message === 'string' && log.message.startsWith('Ticket updated')
-      );
-      assertEquals(
-        (updatedLog?.jsonPayload as { metadata: Record<string, unknown> }).metadata,
-        { operation: 'updated', hasChanges: true, changedFields: ['saleStatus'] },
-      );
     },
   );
 
