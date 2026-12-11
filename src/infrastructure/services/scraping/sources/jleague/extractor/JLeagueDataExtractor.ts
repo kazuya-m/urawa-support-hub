@@ -109,7 +109,12 @@ export class JLeagueDataExtractor implements IDataExtractor<JLeagueRawTicketData
         competition: undefined,
         saleDate: undefined,
       };
-    } catch {
+    } catch (error) {
+      this.extractionWarnings.push(
+        `Failed to extract ticket row ${containerSelector}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
       return null;
     }
   }
