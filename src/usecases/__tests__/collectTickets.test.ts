@@ -477,8 +477,9 @@ Deno.test('collectTickets - 集計とエラーの握りつぶし', async (t) => 
   await t.step(
     '販売開始後に発売開始日時が取れなくなっただけの既存チケットは unchanged として数え、upsert しない',
     async () => {
+      const base = await futureTicket();
       const existing = Ticket.fromExisting({
-        ...(await futureTicket()).toPlainObject(),
+        ...base.toPlainObject(),
         saleStatus: 'on_sale',
         saleEndDate: new Date(Date.now() + 20 * day),
         createdAt: new Date(),
@@ -507,8 +508,9 @@ Deno.test('collectTickets - 集計とエラーの握りつぶし', async (t) => 
   await t.step(
     '発売開始日時が取れず販売状況が変わった既存チケットは、発売開始日時を残して updated として数える',
     async () => {
+      const base = await futureTicket();
       const existing = Ticket.fromExisting({
-        ...(await futureTicket()).toPlainObject(),
+        ...base.toPlainObject(),
         createdAt: new Date(),
         updatedAt: new Date(),
       });
