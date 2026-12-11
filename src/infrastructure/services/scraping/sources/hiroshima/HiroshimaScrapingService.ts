@@ -58,8 +58,8 @@ export class HiroshimaScrapingService implements ISiteScrapingService {
       // 共通のTicket形式に変換
       const tickets = await this.dataParser.parseMultipleToTickets(rawTickets);
 
+      // 警告をクリア
       this.dataExtractor.getAndClearWarnings();
-      const stats = this.dataExtractor.getExtractionStats();
 
       CloudLogger.info('Ticket collection completed', {
         category: LogCategory.TICKET_COLLECTION,
@@ -69,12 +69,6 @@ export class HiroshimaScrapingService implements ISiteScrapingService {
         metadata: {
           source: 'hiroshima',
           totalCollected: tickets.length,
-          rows: stats.rows,
-          urawaRows: stats.urawaRows,
-          excluded: {
-            ...stats.excluded,
-            parse_failed: rawTickets.length - tickets.length,
-          },
         },
       });
 
