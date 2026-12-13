@@ -140,15 +140,14 @@ SELECT COUNT(*) FROM notifications WHERE status = 'sent' AND sent_at < NOW() - I
 
 統合テスト: `tests/integration/database-cleanup.test.ts`
 
-`cron.job` と `pg_proc` は API から参照できないため、cron と関数のテストはローカル Supabase の Postgres に直接接続します。
+`cron.job` は API から参照できないため、cron のテストはローカル Supabase の Postgres に直接接続します。
 
-| テストケース                          | 内容                                                 |
-| ------------------------------------- | ---------------------------------------------------- |
-| `manual_cleanup_old_tickets`          | 試合日から 30 日を過ぎたチケットが削除されること     |
-| `manual_cleanup_sent_notifications`   | 送信から 30 日を過ぎた `sent` の通知が削除されること |
-| `retention period edge cases`         | 境界値（29 日と 31 日）の扱い                        |
-| `cron runs only ...`                  | cron のクリーンアップジョブが上の 2 つだけであること |
-| `cleanup_old_data ... does not exist` | `cleanup_old_data()` が存在しないこと                |
+| テストケース                        | 内容                                                 |
+| ----------------------------------- | ---------------------------------------------------- |
+| `manual_cleanup_old_tickets`        | 試合日から 30 日を過ぎたチケットが削除されること     |
+| `manual_cleanup_sent_notifications` | 送信から 30 日を過ぎた `sent` の通知が削除されること |
+| `retention period edge cases`       | 境界値（29 日と 31 日）の扱い                        |
+| `scheduled cron jobs are ...`       | 登録済みの cron ジョブが上の表の 2 つだけであること  |
 
 ## トラブルシューティング
 
