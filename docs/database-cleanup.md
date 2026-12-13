@@ -6,13 +6,10 @@
 
 pg_cron のスケジュールは UTC で解釈されます。
 
-| ジョブ                       | 対象テーブル    | 削除条件                                                         | スケジュール（UTC） | JST            | 定義                                 |
-| ---------------------------- | --------------- | ---------------------------------------------------------------- | ------------------- | -------------- | ------------------------------------ |
-| `cleanup-old-tickets`        | `tickets`       | `match_date < NOW() - INTERVAL '30 days'`                        | `0 17 * * *`        | 毎日 02:00     | migration 024                        |
-| `cleanup-sent-notifications` | `notifications` | `status = 'sent' AND sent_at < NOW() - INTERVAL '30 days'`       | `30 17 * * *`       | 毎日 02:30     | migration 025                        |
-| `weekly-cleanup`             | `tickets`       | `match_date < NOW() - INTERVAL '7 days'`（`cleanup_old_data()`） | `0 2 * * 0`         | 毎週日曜 11:00 | migration 002（関数は 013 で再定義） |
-
-**既知の不具合**: `weekly-cleanup` が呼ぶ `cleanup_old_data()` は `SET search_path = ''` で定義されているのに、`tickets` をスキーマなしで参照しています。そのため実行のたびにテーブルを解決できずに失敗し、削除は行われません。実質的な保持期間は `cleanup-old-tickets` による試合日から 30 日です。失敗は下記「実行履歴」のクエリで確認できます。
+| ジョブ                       | 対象テーブル    | 削除条件                                                   | スケジュール（UTC） | JST        | 定義          |
+| ---------------------------- | --------------- | ---------------------------------------------------------- | ------------------- | ---------- | ------------- |
+| `cleanup-old-tickets`        | `tickets`       | `match_date < NOW() - INTERVAL '30 days'`                  | `0 17 * * *`        | 毎日 02:00 | migration 024 |
+| `cleanup-sent-notifications` | `notifications` | `status = 'sent' AND sent_at < NOW() - INTERVAL '30 days'` | `30 17 * * *`       | 毎日 02:30 | migration 025 |
 
 `notifications.ticket_id` は `tickets(id)` への外部キーで `ON DELETE CASCADE`（migration 017）です。チケットが削除されると、そのチケットの通知も状態にかかわらず削除されます。
 
@@ -26,7 +23,6 @@ pg_cron のスケジュールは UTC で解釈されます。
 │  │  pg_cron    │────▶│  スケジュール済みジョブ              │   │
 │  │  拡張       │     │  - cleanup-old-tickets               │   │
 │  └─────────────┘     │  - cleanup-sent-notifications        │   │
-│                      │  - weekly-cleanup                    │   │
 │                      └──────────────────────────────────────┘   │
 │                                    │                            │
 │                                    ▼                            │
@@ -49,13 +45,8 @@ pg_cron のスケジュールは UTC で解釈されます。
 ### tickets
 
 ```sql
--- cleanup-old-tickets
 DELETE FROM public.tickets
 WHERE match_date < NOW() - INTERVAL '30 days';
-
--- weekly-cleanup（cleanup_old_data()）
-DELETE FROM tickets
-WHERE match_date < NOW() - INTERVAL '7 days';
 ```
 
 試合が終わったチケットは通知の対象外になるため、削除します。
@@ -121,7 +112,7 @@ DELETE FROM public.notifications ...
 ```sql
 SELECT jobname, schedule, command
 FROM cron.job
-WHERE jobname IN ('cleanup-old-tickets', 'cleanup-sent-notifications', 'weekly-cleanup');
+WHERE jobname IN ('cleanup-old-tickets', 'cleanup-sent-notifications');
 ```
 
 ### 実行履歴
@@ -142,8 +133,6 @@ SELECT COUNT(*) FROM notifications WHERE status = 'sent' AND sent_at < NOW() - I
 
 ## マイグレーションファイル
 
-- `supabase/migrations/002_cron_jobs.sql`: `weekly-cleanup` の登録
-- `supabase/migrations/013_remove_unused_log_tables.sql`: `cleanup_old_data()` の現在の定義
 - `supabase/migrations/024_auto_cleanup_tickets_notifications.sql`: `cleanup-old-tickets`、`manual_cleanup_old_tickets`
 - `supabase/migrations/025_update_notification_cleanup_retention.sql`: `cleanup-sent-notifications`、`manual_cleanup_sent_notifications`
 
@@ -151,11 +140,15 @@ SELECT COUNT(*) FROM notifications WHERE status = 'sent' AND sent_at < NOW() - I
 
 統合テスト: `tests/integration/database-cleanup.test.ts`
 
-| テストケース                        | 内容                                                 |
-| ----------------------------------- | ---------------------------------------------------- |
-| `manual_cleanup_old_tickets`        | 試合日から 30 日を過ぎたチケットが削除されること     |
-| `manual_cleanup_sent_notifications` | 送信から 30 日を過ぎた `sent` の通知が削除されること |
-| `retention period edge cases`       | 境界値（29 日と 31 日）の扱い                        |
+`cron.job` と `pg_proc` は API から参照できないため、cron と関数のテストはローカル Supabase の Postgres に直接接続します。
+
+| テストケース                          | 内容                                                 |
+| ------------------------------------- | ---------------------------------------------------- |
+| `manual_cleanup_old_tickets`          | 試合日から 30 日を過ぎたチケットが削除されること     |
+| `manual_cleanup_sent_notifications`   | 送信から 30 日を過ぎた `sent` の通知が削除されること |
+| `retention period edge cases`         | 境界値（29 日と 31 日）の扱い                        |
+| `cron runs only ...`                  | cron のクリーンアップジョブが上の 2 つだけであること |
+| `cleanup_old_data ... does not exist` | `cleanup_old_data()` が存在しないこと                |
 
 ## トラブルシューティング
 
