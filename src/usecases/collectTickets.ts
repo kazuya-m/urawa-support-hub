@@ -1,6 +1,9 @@
 import { Ticket } from '@/domain/entities/Ticket.ts';
 import { listUpcomingNotifications } from '@/domain/notification.ts';
-import type { TicketCollectionService } from '@/infrastructure/services/scraping/TicketCollectionService.ts';
+import type {
+  SiteCollectionResult,
+  TicketCollectionService,
+} from '@/infrastructure/services/scraping/TicketCollectionService.ts';
 import type { TicketRepository } from '@/infrastructure/repositories/TicketRepository.ts';
 import type { NotificationSchedulerService } from '@/infrastructure/services/notification/NotificationSchedulerService.ts';
 import { CloudLogger } from '@/shared/logging/CloudLogger.ts';
@@ -28,8 +31,15 @@ export interface TicketCollectionResult {
     message: string;
     stack?: string;
   };
-  sourceResults?: unknown;
+  sourceResults: SourceResult[];
   scheduledNotifications: NotificationSchedulingSummary;
+}
+
+export interface SourceResult {
+  serviceName: string;
+  status: 'success' | 'failed';
+  ticketsFound: number;
+  error?: string;
 }
 
 export interface NotificationSchedulingSummary {
@@ -40,7 +50,7 @@ export interface NotificationSchedulingSummary {
 }
 
 export interface CollectTicketsDeps {
-  ticketCollectionService: Pick<TicketCollectionService, 'collectAllTickets'>;
+  ticketCollectionService: Pick<TicketCollectionService, 'collectAllTicketsBySite'>;
   ticketRepository: Pick<
     TicketRepository,
     'findByIds' | 'upsertMany' | 'upsert' | 'findByStatusIn'
@@ -75,12 +85,17 @@ export async function collectTickets(
     });
   }
 
-  let collected: { tickets: Ticket[]; upsertResults: TicketUpsertResult[] } | null = null;
+  let collected: {
+    tickets: Ticket[];
+    upsertResults: TicketUpsertResult[];
+    sourceResults: SourceResult[];
+  } | null = null;
   let collectionError: unknown = null;
   try {
-    const tickets = await deps.ticketCollectionService.collectAllTickets();
+    const siteResults = await deps.ticketCollectionService.collectAllTicketsBySite();
+    const tickets = siteResults.flatMap((result) => result.tickets);
     const upsertResults = await upsertCollectedTickets(deps, tickets);
-    collected = { tickets, upsertResults };
+    collected = { tickets, upsertResults, sourceResults: siteResults.map(toSourceResult) };
   } catch (error) {
     collectionError = error;
   }
@@ -104,7 +119,10 @@ export async function collectTickets(
   if (!collected) {
     throw toCollectionError(collectionError, sessionId, startTime);
   }
-  const { tickets, upsertResults } = collected;
+  const { tickets, upsertResults, sourceResults } = collected;
+  const failedSources = sourceResults
+    .filter((result) => result.status === 'failed')
+    .map((result) => result.serviceName);
   const executionDuration = Date.now() - startTime;
 
   const statistics = calculateStatistics(upsertResults);
@@ -128,21 +146,47 @@ export async function collectTickets(
     context: {
       sessionId,
     },
+    data: {
+      sources: sourceResults,
+    },
   });
 
-  if (scheduledNotifications.failed > 0) {
-    const appError = new AppError(
-      `[TicketCollectionUseCase] Notification scheduling failed: ${scheduledNotifications.failed} notifications`,
-      ErrorCodes.CLOUD_TASKS_ERROR,
-      undefined,
-      { sessionId, scheduledNotifications },
+  const failureMessages: string[] = [];
+
+  if (failedSources.length > 0) {
+    failureMessages.push(
+      `[TicketCollectionUseCase] Scraping failed for sources: ${failedSources.join(', ')}`,
     );
+    CloudLogger.error('Ticket collection failed for some sources', {
+      category: LogCategory.TICKET_COLLECTION,
+      context: { sessionId, stage: 'after_collection' },
+      metadata: { failedSources },
+      error: {
+        code: ErrorCodes.SCRAPING_SERVICE_ERROR,
+        details: failureMessages[0],
+        recoverable: true,
+      },
+    });
+  }
+
+  if (scheduledNotifications.failed > 0) {
+    const message =
+      `[TicketCollectionUseCase] Notification scheduling failed: ${scheduledNotifications.failed} notifications`;
+    failureMessages.push(message);
     CloudLogger.error('Notification scheduling failed after ticket collection', {
       category: LogCategory.NOTIFICATION,
       context: { sessionId, stage: 'after_collection' },
-      error: { code: ErrorCodes.CLOUD_TASKS_ERROR, details: appError.message, recoverable: true },
+      error: { code: ErrorCodes.CLOUD_TASKS_ERROR, details: message, recoverable: true },
     });
-    throw appError;
+  }
+
+  if (failureMessages.length > 0) {
+    throw new AppError(
+      failureMessages.join('; '),
+      failedSources.length > 0 ? ErrorCodes.SCRAPING_SERVICE_ERROR : ErrorCodes.CLOUD_TASKS_ERROR,
+      undefined,
+      { sessionId, failedSources, scheduledNotifications },
+    );
   }
 
   return {
@@ -153,8 +197,20 @@ export async function collectTickets(
     unchangedTickets: statistics.unchangedTickets,
     failedTickets: statistics.failedTickets,
     executionDurationMs: executionDuration,
+    sourceResults,
     scheduledNotifications,
   };
+}
+
+function toSourceResult(result: SiteCollectionResult): SourceResult {
+  return result.status === 'success'
+    ? { serviceName: result.serviceName, status: 'success', ticketsFound: result.tickets.length }
+    : {
+      serviceName: result.serviceName,
+      status: 'failed',
+      ticketsFound: 0,
+      error: result.error,
+    };
 }
 
 function toCollectionError(error: unknown, sessionId: string, startTime: number): AppError {

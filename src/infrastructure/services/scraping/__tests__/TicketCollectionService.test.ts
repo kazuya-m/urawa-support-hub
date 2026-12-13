@@ -68,3 +68,24 @@ Deno.test('TicketCollectionService.collectAllTickets', async (t) => {
     assertEquals(result.map((ticket) => ticket.matchName), ['FC東京']);
   });
 });
+
+Deno.test('TicketCollectionService.collectAllTicketsBySite', async (t) => {
+  await t.step('サイトごとの成否とチケットを、サイトの順に返す', async () => {
+    const tokyo = await createTicket('FC東京');
+    const service = new TicketCollectionService([
+      siteStub('failing-site', new Error('Timeout 10000ms exceeded')),
+      siteStub('site-b', [tokyo]),
+    ]);
+
+    const results = await service.collectAllTicketsBySite();
+
+    assertEquals(results.map((r) => [r.serviceName, r.status, r.tickets.length]), [
+      ['failing-site', 'failed', 0],
+      ['site-b', 'success', 1],
+    ]);
+    assertEquals(
+      results[0].status === 'failed' ? results[0].error : undefined,
+      'Timeout 10000ms exceeded',
+    );
+  });
+});
