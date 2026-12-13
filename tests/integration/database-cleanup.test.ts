@@ -229,7 +229,7 @@ Deno.test('Database Cleanup - retention period edge cases', async () => {
 const LOCAL_DATABASE_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 
 async function withLocalDatabase<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
-  const sql = postgres(LOCAL_DATABASE_URL, { max: 1, onnotice: () => {} });
+  const sql = postgres(LOCAL_DATABASE_URL, { max: 1 });
   try {
     return await fn(sql);
   } finally {
@@ -237,10 +237,10 @@ async function withLocalDatabase<T>(fn: (sql: postgres.Sql) => Promise<T>): Prom
   }
 }
 
-Deno.test('Database Cleanup - cron runs only cleanup-old-tickets and cleanup-sent-notifications', async () => {
+Deno.test('Database Cleanup - scheduled cron jobs are cleanup-old-tickets and cleanup-sent-notifications', async () => {
   const jobNames = await withLocalDatabase(async (sql) => {
     const rows = await sql<{ jobname: string }[]>`
-      SELECT jobname FROM cron.job WHERE jobname LIKE '%cleanup%' ORDER BY jobname
+      SELECT jobname FROM cron.job ORDER BY jobname
     `;
     return rows.map((row) => row.jobname);
   });
