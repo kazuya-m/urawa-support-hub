@@ -134,7 +134,7 @@ deno lint                  # Lintチェック
 deno test --allow-env --allow-net=127.0.0.1
 
 # ユニットテストのみ
-deno test src/
+deno task test:unit
 
 # 統合テスト（ローカルSupabaseが必要）
 deno test tests/integration/ --allow-env --allow-net=127.0.0.1

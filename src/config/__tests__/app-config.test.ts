@@ -36,6 +36,7 @@ Deno.test('getAppConfig', async (t) => {
     withEnv({}, () => {
       assertEquals(getAppConfig(), {
         nodeEnv: undefined,
+        runsInCloudRunJob: false,
         cloudTasks: null,
         line: { channelAccessToken: '' },
         supabase: { url: undefined, serviceRoleKey: undefined },
@@ -63,6 +64,7 @@ Deno.test('getAppConfig', async (t) => {
     }, () => {
       assertEquals(getAppConfig(), {
         nodeEnv: 'production',
+        runsInCloudRunJob: true,
         cloudTasks: {
           projectId: 'project-1',
           location: 'us-central1',
@@ -82,6 +84,12 @@ Deno.test('getAppConfig', async (t) => {
   await t.step('CLOUD_TASKS_LOCATION がなければ GCP_REGION を使う', () => {
     withEnv({ CLOUD_RUN_JOB: 'collect-tickets', GCP_REGION: 'europe-west1' }, () => {
       assertEquals(getAppConfig().cloudTasks?.location, 'europe-west1');
+    });
+  });
+
+  await t.step('CLOUD_RUN_JOB があれば、ほかの値が空でも Cloud Run のジョブの中と判定する', () => {
+    withEnv({ CLOUD_RUN_JOB: 'send-summary' }, () => {
+      assertEquals(getAppConfig().runsInCloudRunJob, true);
     });
   });
 
@@ -107,6 +115,7 @@ Deno.test('getAppConfig', async (t) => {
         CLOUD_TASKS_SERVICE_ACCOUNT: 'tasks@example.iam.gserviceaccount.com',
         CLOUD_RUN_NOTIFICATION_URL: 'https://example.run.app/api/send-notification',
       }, () => {
+        assertEquals(getAppConfig().runsInCloudRunJob, false);
         assertEquals(getAppConfig().cloudTasks, null);
       });
     },
