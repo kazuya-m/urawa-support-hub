@@ -6,6 +6,7 @@
 import { assertEquals, assertExists } from 'std/assert/mod.ts';
 import { createTestSupabaseClient } from '@/tests/utils/test-supabase.ts';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import postgres from 'postgres';
 
 // Test utilities
 function createTestTicket(matchDate: Date) {
@@ -223,4 +224,40 @@ Deno.test('Database Cleanup - retention period edge cases', async () => {
   } finally {
     await cleanupTestData(supabase);
   }
+});
+
+const LOCAL_DATABASE_URL = 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
+
+async function withLocalDatabase<T>(fn: (sql: postgres.Sql) => Promise<T>): Promise<T> {
+  const sql = postgres(LOCAL_DATABASE_URL, { max: 1 });
+  try {
+    return await fn(sql);
+  } finally {
+    await sql.end();
+  }
+}
+
+Deno.test('Database Cleanup - scheduled cron jobs are cleanup-old-tickets and cleanup-sent-notifications', async () => {
+  const jobNames = await withLocalDatabase(async (sql) => {
+    const rows = await sql<{ jobname: string }[]>`
+      SELECT jobname FROM cron.job ORDER BY jobname
+    `;
+    return rows.map((row) => row.jobname);
+  });
+
+  assertEquals(jobNames, ['cleanup-old-tickets', 'cleanup-sent-notifications']);
+});
+
+Deno.test('Database Cleanup - cleanup_old_data function does not exist', async () => {
+  const functionCount = await withLocalDatabase(async (sql) => {
+    const [row] = await sql<{ count: number }[]>`
+      SELECT COUNT(*)::int AS count
+      FROM pg_proc p
+      JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND p.proname = 'cleanup_old_data'
+    `;
+    return row.count;
+  });
+
+  assertEquals(functionCount, 0);
 });
