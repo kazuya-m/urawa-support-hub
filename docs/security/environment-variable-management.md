@@ -27,7 +27,7 @@ urawa-support-hub の環境変数と機密情報の管理方法です。変数�
 
 `.gitignore` は `.env` と `.env.*` を除外し、`.env.example` だけをコミット対象にしています。
 
-`.env` はローカル専用です。本番の値（本番の Supabase の URL・キー、LINE のトークン、GCP の値）は手元に置きません。本番の処理は手元の `.env` を読まず、デプロイと migration は CI が行います。手元のジョブは、`SUPABASE_URL` がローカルでなければ実行しません（[セットアップガイド](../setup-guide.md#手元でジョブを動かすときの接続先)）。
+`.env` はローカル専用です。本番の値（本番の Supabase の URL・キー、LINE のトークン、GCP の値）は書きません。例外として、Terraform を実行する人だけが、秘密でない本番の値を `infrastructure/terraform/terraform.tfvars.json` に置きます（[セットアップガイド](../setup-guide.md#5-terraform)）。本番の処理は手元の `.env` を読まず、デプロイと migration は CI が行います。手元のジョブは、`SUPABASE_URL` がローカルでなければ実行しません（[セットアップガイド](../setup-guide.md#手元でジョブを動かすときの接続先)）。
 
 ### Cloud Run
 

@@ -10,6 +10,7 @@ urawa-support-hub（Google Cloud Run + Supabase）のローカル開発環境と
 | Docker / Compose | ローカル開発環境（アプリ）    | `deno task dev` で使用                                                                                                                                                                       |
 | Supabase CLI     | ローカル DB、マイグレーション | CI は 2.122.0 に固定。インストール方法は [Supabase CLI のドキュメント](https://supabase.com/docs/guides/local-development/cli/getting-started) を参照（`npm install -g` には対応していない） |
 | Google Cloud CLI | 本番環境の初期設定・確認      | ローカル開発だけなら不要                                                                                                                                                                     |
+| Terraform        | 本番の GCP リソースの管理     | 版は `infrastructure/terraform/.terraform-version` を参照。ローカル開発だけなら不要                                                                                                          |
 
 ```bash
 deno --version
@@ -49,7 +50,7 @@ cp .env.example .env
 - `deno task dev`（Docker Compose）も同じ `.env` を `env_file` で読みます。`SUPABASE_URL` は `docker-compose.yml` が `http://host.docker.internal:54321` に、`CLOUD_RUN_JOB` は空に上書きします
 - `.env` は `.gitignore`・`.dockerignore` で除外され、コミットにもイメージにも入りません。テストは `.env` を読みません（`deno task test` などに渡す値は下の「5. テスト」）
 
-本番の値は手元に置かず、次の場所にあります。本番の確認は `gcloud`・Cloud Console・Supabase のダッシュボードで行います。
+本番の値は手元に置かず（例外は、Terraform を実行する人の `terraform.tfvars.json`。[5. Terraform](#5-terraform)）、次の場所にあります。本番の確認は `gcloud`・Cloud Console・Supabase のダッシュボードで行います。
 
 | 値                                                         | 置き場所                                                                            |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------- |
@@ -214,8 +215,10 @@ gcloud services enable \
   cloudtasks.googleapis.com \
   artifactregistry.googleapis.com \
   secretmanager.googleapis.com \
+  iam.googleapis.com \
   iamcredentials.googleapis.com \
-  sts.googleapis.com
+  sts.googleapis.com \
+  cloudresourcemanager.googleapis.com
 
 # Artifact Registry リポジトリ（deploy.yml が push する先）
 gcloud artifacts repositories create urawa-support-hub \
@@ -430,6 +433,56 @@ gcloud logging read 'resource.type=cloud_scheduler_job' --limit=5
 gcloud run jobs executions list --job=collect-tickets --region=GC_REGION --limit=5
 gcloud logging read 'resource.type=cloud_run_job' --limit=20
 ```
+
+### 5. Terraform
+
+次の GCP リソースは `infrastructure/terraform/` で定義し、手元で `plan`・`apply` します。CI からは実行しません。
+
+- Cloud Run のサービスとジョブ（イメージを除く）
+- Cloud Scheduler のジョブ、Cloud Tasks のキュー、Artifact Registry
+- Secret Manager の入れ物（値は含まない）
+- サービスアカウントと IAM の付与、Workload Identity Federation
+
+Supabase・GitHub の設定、API の有効化、state のバケットは含みません。
+
+- Cloud Run のイメージの差し替えは `deploy.yml` が行う
+- `deploy.yml`・`infrastructure/scheduler/config.yaml`・`infrastructure/artifact-registry/cleanup-policy.json` にも同じ設定がある。値を変えるときは両方を同じ値にする（片方だけを変えると、次のデプロイか `apply` で元に戻る）
+- Cloud Run の環境変数とキューの設定を `gcloud` で変えたときも、Terraform（`terraform.tfvars` を含む）を同じ値にする
+- IAM は、Terraform に書いた付与だけを管理する。手作業で足した付与は `plan` に出ない
+- Terraform と google プロバイダの版は `infrastructure/terraform/versions.tf` で固定している
+
+#### state のバケット（初回のみ）
+
+state にはリソースの属性が平文で入るため、非公開のバケットに置きます。バケット名はコミットしません。
+
+```bash
+gcloud storage buckets create gs://STATE_BUCKET --project=YOUR_PROJECT_ID \
+  --location=GC_REGION --uniform-bucket-level-access --public-access-prevention
+gcloud storage buckets update gs://STATE_BUCKET --versioning
+```
+
+#### 実値のファイル
+
+プロジェクト ID、サービスアカウントの名前、IAM の付与の一覧などの実値は、`infrastructure/terraform/terraform.tfvars`（または `terraform.tfvars.json`）に書きます。項目は `terraform.tfvars.example` を参照してください。どちらも `.gitignore` で除外しています。シークレットの値は書きません。控えは、パスワードマネージャーなどの非公開の場所に置きます。
+
+#### 実行
+
+```bash
+gcloud auth application-default login
+cd infrastructure/terraform
+terraform init -backend-config="bucket=STATE_BUCKET"
+terraform plan -out=tfplan
+```
+
+差分が意図したものだけであることを確かめてから適用します（保存した `plan` の `apply` は確認を求めません）。
+
+```bash
+terraform apply tfplan
+```
+
+- `plan` から `apply` までの間に `deploy.yml` が動くと、Cloud Run のイメージが `plan` の時点の版に戻る。`deploy.yml` が動いていないことを確かめ、`plan` の直後に `apply` する
+- Cloud Run を変えた後は、サービスとジョブのイメージが最新のコミットのものであることを確かめる
+- `plan` の出力には実値が入る。Issue や PR に貼らない
 
 ## トラブルシューティング
 

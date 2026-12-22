@@ -1,0 +1,56 @@
+project_id       = "PROJECT_ID"
+region           = "asia-northeast1"
+supabase_url     = "https://PROJECT_REF.supabase.co"
+notification_url = "https://CLOUD_RUN_URL/api/send-notification"
+
+service_accounts = {
+  cicd      = { account_id = "CICD_SA_NAME" }
+  cloud_run = { account_id = "RUN_SA_NAME" }
+  scheduler = { account_id = "SCHEDULER_SA_NAME" }
+}
+cloud_tasks_invoker = "cloud_run"
+
+extra_env = {}
+
+workload_identity = {
+  pool_id     = "POOL_ID"
+  provider_id = "PROVIDER_ID"
+  issuer_uri  = "https://token.actions.githubusercontent.com"
+  attribute_mapping = {
+    "google.subject"       = "assertion.sub"
+    "attribute.repository" = "assertion.repository"
+  }
+  attribute_condition = "assertion.repository_id == 'REPOSITORY_ID' && assertion.ref == 'refs/heads/main'"
+}
+
+external_members = {
+  github = "principalSet://iam.googleapis.com/projects/PROJECT_NUMBER/locations/global/workloadIdentityPools/POOL_ID/attribute.repository/OWNER/REPO"
+}
+
+iam = {
+  project = {
+    cicd = ["roles/run.developer"]
+  }
+  artifact_registry = {
+    cicd = ["roles/artifactregistry.writer"]
+  }
+  queue = {
+    cloud_run = ["roles/cloudtasks.enqueuer"]
+  }
+  service = {
+    cloud_run = ["roles/run.invoker"]
+  }
+  jobs = {
+    "collect-tickets" = { scheduler = ["roles/run.invoker"] }
+    "send-summary"    = { scheduler = ["roles/run.invoker"] }
+  }
+  secrets = {
+    SUPABASE_SERVICE_ROLE_KEY = { cloud_run = ["roles/secretmanager.secretAccessor"] }
+    LINE_CHANNEL_ACCESS_TOKEN = { cloud_run = ["roles/secretmanager.secretAccessor"] }
+  }
+  service_accounts = {
+    cicd      = { github = ["roles/iam.workloadIdentityUser"] }
+    cloud_run = { cicd = ["roles/iam.serviceAccountUser"], cloud_run = ["roles/iam.serviceAccountUser"] }
+    scheduler = { cicd = ["roles/iam.serviceAccountUser"] }
+  }
+}
