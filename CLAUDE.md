@@ -14,7 +14,7 @@
 
 ### 移行中であることの注記
 
-- コードは #204 の最終形（`src/entrypoints/`・`src/usecases/`・`src/domain/`・`src/infra/`）へ移行中で、`src/entrypoints/`・`src/usecases/` は移行済み。旧構成の `src/infrastructure/`・`src/middleware/` などが残っている（リポジトリ直下の `infrastructure/` は Cloud Scheduler の設定で、移行の対象ではない）
+- コードは #204 の最終形（`src/entrypoints/`・`src/usecases/`・`src/domain/`・`src/infra/`）へ移行中で、`src/entrypoints/`・`src/usecases/` は移行済み。旧構成の `src/infrastructure/`・`src/middleware/` などが残っている（リポジトリ直下の `infrastructure/` は GCP リソースの定義で、移行の対象ではない）
 - **新しく書くコードは下記の 3 ルールに従う**。既存コードのルール違反に合わせない
 - ディレクトリの移動は、各サブ Issue が担当範囲でのみ行う
 - それ以外の作業では既存ファイルを現在の場所で変更し、新しいディレクトリ（`src/infra/` など）は作らない
