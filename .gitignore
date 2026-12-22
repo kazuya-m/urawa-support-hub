@@ -68,3 +68,13 @@ application_default_credentials.json
 temp-auth*
 temp-key*
 *.tmp.json
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+*.tfplan
+tfplan
+*.tfbackend
