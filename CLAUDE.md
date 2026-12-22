@@ -14,10 +14,10 @@
 
 ### 移行中であることの注記
 
-- コードは #204 の最終形（`src/entrypoints/`・`src/usecases/`・`src/domain/`・`src/infra/`）へ移行中で、`src/entrypoints/`・`src/usecases/` は移行済み。旧構成の `src/infrastructure/`・`src/middleware/` などが残っている（リポジトリ直下の `infrastructure/` は Cloud Scheduler の設定で、移行の対象ではない）
+- コードは #204 の最終形（`src/entrypoints/`・`src/usecases/`・`src/domain/`・`src/infra/`）へ移行中で、`src/entrypoints/`・`src/usecases/`・`src/infra/scrapers/` は移行済み。旧構成の `src/infrastructure/`・`src/middleware/` などが残っている（リポジトリ直下の `infrastructure/` は Cloud Scheduler の設定で、移行の対象ではない）
 - **新しく書くコードは下記の 3 ルールに従う**。既存コードのルール違反に合わせない
 - ディレクトリの移動は、各サブ Issue が担当範囲でのみ行う
-- それ以外の作業では既存ファイルを現在の場所で変更し、新しいディレクトリ（`src/infra/` など）は作らない
+- それ以外の作業では既存ファイルを現在の場所で変更し、新しいディレクトリ（`src/infra/` の下など）は作らない
 - 構成図・移行計画と、削除・移動の前に確認する「残すもの」「方針決定事項」は #204 を参照
 
 ## アーキテクチャの 3 ルール
@@ -48,6 +48,7 @@ deno test src/ --allow-env --allow-net=127.0.0.1  # 単体テスト
 - Mock クラスは作らず、テスト内のインラインスタブを使う。スタブはキャスト（`as unknown as T` など）せずに型を満たす
 - そのため、依存の型は使う側が必要なメソッドだけを宣言する（例: `Pick<TicketRepository, 'findById'>`）。インターフェースのファイルは作らない
 - 入口（`src/entrypoints/service/main.ts`、`src/entrypoints/job/` の runJob 以外）は import しない。入口は依存の具象を生成し、Playwright など権限の要るモジュールを読み込むため
+- スクレイパー（`src/infra/scrapers/`）の DOM の操作は、`tests/browser/` で fixture を実ブラウザで読むテストにする（`deno task test:browser`。CI でも実行される）
 - skip で通さない。`--allow-all` は使わない
 
 ## コメント

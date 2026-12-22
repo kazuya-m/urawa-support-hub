@@ -183,15 +183,19 @@ unset LINE_TEST_CHANNEL_ACCESS_TOKEN
 ### 5. テスト
 
 ```bash
-# 全テスト（統合テストはローカル Supabase が必要。テストは .env を読まず、
+# 単体テストと統合テスト（統合テストはローカル Supabase が必要。テストは .env を読まず、
 # SUPABASE_URL・SUPABASE_SERVICE_ROLE_KEY・SUPABASE_ANON_KEY がなければ Supabase CLI の既定の値を使う）
-deno test --allow-env --allow-net=127.0.0.1
+deno task test
 
 # ユニットテストのみ
 deno task test:unit
 
 # 統合テストのみ
 deno test tests/integration/ --allow-env --allow-net=127.0.0.1
+
+# スクレイパーのブラウザのテスト（Chromium でローカルの fixture を読む。実サイトには接続しない）
+deno run --allow-env --allow-net --allow-read --allow-write --allow-run --allow-sys npm:playwright@1.40.0 install chromium  # 初回のみ
+deno task test:browser
 
 # 型チェック・Lint・フォーマット確認
 deno task pre-commit

@@ -2,7 +2,6 @@ import { Ticket } from '@/domain/entities/Ticket.ts';
 import { SaleStatusService } from '@/domain/services/SaleStatusService.ts';
 import { DateCalculationService } from '@/domain/services/DateCalculationService.ts';
 import { J_LEAGUE_SCRAPING_CONFIG } from '@/infrastructure/services/scraping/sources/jleague/JLeagueConfig.ts';
-import { IDataParser } from '@/infrastructure/services/scraping/shared/interfaces/index.ts';
 import { JLeagueRawTicketData } from '../types/JLeagueTypes.ts';
 import { CloudLogger } from '@/shared/logging/CloudLogger.ts';
 import { ErrorCodes } from '@/shared/errors/ErrorCodes.ts';
@@ -15,7 +14,7 @@ import { normalizeCompetitionExact } from '@/domain/parsers/competitionNormaliza
  * J-League固有のデータパーサー
  * J-League特有の形式を統一されたTicketに変換
  */
-export class JLeagueDataParser implements IDataParser<JLeagueRawTicketData> {
+export class JLeagueDataParser {
   async parseToTicket(
     rawData: JLeagueRawTicketData,
     referenceDate: Date = new Date(),

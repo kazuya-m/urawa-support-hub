@@ -2,28 +2,35 @@ import { load } from '@std/dotenv';
 import { type AppConfig, getAppConfig } from '@/config/app-config.ts';
 import { checkJobTarget } from '@/config/local-run-guard.ts';
 import { getSupabaseAdminClient } from '@/config/supabase.ts';
-import { PlaywrightClient } from '@/infrastructure/clients/PlaywrightClient.ts';
 import { CloudTasksClient } from '@/infrastructure/clients/CloudTasksClient.ts';
 import { TicketRepository } from '@/infrastructure/repositories/TicketRepository.ts';
 import { NotificationSchedulerService } from '@/infrastructure/services/notification/NotificationSchedulerService.ts';
-import { TicketCollectionService } from '@/infrastructure/services/scraping/TicketCollectionService.ts';
-import { BrowserManager } from '@/infrastructure/services/scraping/shared/BrowserManager.ts';
-import { JLeagueScrapingService } from '@/infrastructure/services/scraping/sources/jleague/JLeagueScrapingService.ts';
-import { HiroshimaScrapingService } from '@/infrastructure/services/scraping/sources/hiroshima/HiroshimaScrapingService.ts';
+import { HiroshimaDataParser } from '@/infrastructure/services/scraping/sources/hiroshima/parser/HiroshimaDataParser.ts';
+import { JLeagueDataParser } from '@/infrastructure/services/scraping/sources/jleague/parser/JLeagueDataParser.ts';
+import { scrapeHiroshima } from '@/infra/scrapers/scrapeHiroshima.ts';
+import { scrapeJLeague } from '@/infra/scrapers/scrapeJLeague.ts';
+import { collectHiroshimaTickets, collectJLeagueTickets } from '@/usecases/collectSiteTickets.ts';
 import { collectTickets, type CollectTicketsDeps } from '@/usecases/collectTickets.ts';
 import { runJob } from './runJob.ts';
 
 function createCollectTicketsDeps(config: AppConfig): CollectTicketsDeps {
   const supabaseClient = getSupabaseAdminClient();
 
-  // スクレイピングサービス間でブラウザを共有すると並行実行で競合するため、サイトごとに分ける
-  const scrapingServices = [
-    new JLeagueScrapingService(new BrowserManager(new PlaywrightClient())),
-    new HiroshimaScrapingService(new BrowserManager(new PlaywrightClient())),
-  ];
+  const now = () => new Date();
 
   return {
-    ticketCollectionService: new TicketCollectionService(scrapingServices),
+    sites: [
+      {
+        serviceName: 'J-League',
+        collectTickets: () =>
+          collectJLeagueTickets({ scrape: scrapeJLeague, parser: new JLeagueDataParser(), now }),
+      },
+      {
+        serviceName: 'Hiroshima',
+        collectTickets: () =>
+          collectHiroshimaTickets({ scrape: scrapeHiroshima, parser: new HiroshimaDataParser() }),
+      },
+    ],
     ticketRepository: new TicketRepository(supabaseClient),
     notificationSchedulerService: config.cloudTasks
       ? new NotificationSchedulerService(
@@ -31,7 +38,7 @@ function createCollectTicketsDeps(config: AppConfig): CollectTicketsDeps {
         config.notificationUrl,
       )
       : null,
-    now: () => new Date(),
+    now,
   };
 }
 
