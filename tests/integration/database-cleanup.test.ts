@@ -248,16 +248,18 @@ Deno.test('Database Cleanup - scheduled cron jobs are cleanup-old-tickets and cl
   assertEquals(jobNames, ['cleanup-old-tickets', 'cleanup-sent-notifications']);
 });
 
-Deno.test('Database Cleanup - cleanup_old_data function does not exist', async () => {
-  const functionCount = await withLocalDatabase(async (sql) => {
-    const [row] = await sql<{ count: number }[]>`
-      SELECT COUNT(*)::int AS count
+Deno.test('Database Cleanup - cleanup_old_data and update_table_statistics functions do not exist', async () => {
+  const functionNames = await withLocalDatabase(async (sql) => {
+    const rows = await sql<{ proname: string }[]>`
+      SELECT p.proname
       FROM pg_proc p
       JOIN pg_namespace n ON n.oid = p.pronamespace
-      WHERE n.nspname = 'public' AND p.proname = 'cleanup_old_data'
+      WHERE n.nspname = 'public'
+        AND p.proname IN ('cleanup_old_data', 'update_table_statistics')
+      ORDER BY p.proname
     `;
-    return row.count;
+    return rows.map((row) => row.proname);
   });
 
-  assertEquals(functionCount, 0);
+  assertEquals(functionNames, []);
 });
