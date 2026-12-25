@@ -11,6 +11,8 @@ Deno.test('isGeneralSaleTitle', async (t) => {
     ['【セブン-イレブン発券】セブン-イレブン先行', false],
     ['【ＱＲ発券】ファンクラブ割引販売', false],
     ['【ＱＲ発券】プラチナ／ファンクラブ先行販売', false],
+    ['会員先行（一般価格販売）', false],
+    ['【先行】一般発売／ＱＲチケット', false],
     ['', false],
   ];
   for (const [title, expected] of cases) {
