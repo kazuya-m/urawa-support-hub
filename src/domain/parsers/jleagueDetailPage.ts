@@ -1,3 +1,4 @@
+import { isGeneralSaleTitle } from './generalSaleTitle.ts';
 import { includesAnyKeyword } from './keywordMatching.ts';
 
 export interface JLeagueSaleSchedule {
@@ -50,8 +51,6 @@ const EXCLUDED_KEYWORDS = [
   'バックステージ',
 ];
 
-const GENERAL_SALE_TITLES = ['一般発売', '一般販売'];
-
 const TITLE_SEPARATOR = '\u3000';
 
 const isAwaySeat = (seatType: string) => includesAnyKeyword(seatType, AWAY_KEYWORDS);
@@ -92,7 +91,7 @@ function joinMatchDateTime(page: JLeagueDetailPage): string | undefined {
 function findGeneralSaleDate(sections: JLeagueSeatSection[]): string | undefined {
   return sections
     .flatMap((section) => section.schedules)
-    .filter(({ title }) => GENERAL_SALE_TITLES.some((keyword) => title.includes(keyword)))
+    .filter(({ title }) => isGeneralSaleTitle(title))
     .map(({ date }) => date.trim())
     .find((date) => date);
 }

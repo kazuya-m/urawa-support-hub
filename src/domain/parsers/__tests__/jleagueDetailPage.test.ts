@@ -85,10 +85,13 @@ Deno.test('interpretJLeagueDetailPage - 一般発売日時', async (t) => {
     );
   });
 
-  await t.step('「一般販売」も一般発売とみなす', () => {
+  await t.step('「一般価格販売」も一般発売とみなし、ほかの販売を除く', () => {
     assertEquals(
-      saleDateOf(seat('アウェイ指定席', [{ title: '一般販売', date: '08/15(金)10:00〜' }])),
-      '08/15(金)10:00〜',
+      saleDateOf(seat('アウェイ指定席', [
+        { title: '【セブン-イレブン発券】セブン-イレブン先行', date: '12/26(土)08:00〜' },
+        { title: '【ＱＲ発券】一般価格販売', date: '12/26(土)10:00〜' },
+      ])),
+      '12/26(土)10:00〜',
     );
   });
 
