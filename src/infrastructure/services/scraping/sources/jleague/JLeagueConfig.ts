@@ -40,8 +40,6 @@ export interface JLeagueScrapingConfig {
   detailBaseUrl: string;
   listPage: JLeagueListPageConfig;
   detailPage: JLeagueDetailPageConfig;
-  awayKeywords: string[];
-  specialKeywords: string[];
   timeouts: {
     pageLoad: number;
     elementWait: number;
@@ -115,32 +113,6 @@ export const J_LEAGUE_SCRAPING_CONFIG: JLeagueScrapingConfig = {
       ticketType: '.list-items-cts-desc h5',
     },
   },
-
-  awayKeywords: ['アウェイ', 'ビジター', 'ミックス', 'away', 'visitor', 'mix'],
-  specialKeywords: [
-    '駐車券',
-    '駐車',
-    'parking',
-    '企画チケット',
-    '企画席',
-    '車椅子',
-    '車いす',
-    '障がい者',
-    '障害者',
-    '招待',
-    '招待券',
-    'VIP',
-    'vip',
-    'プレミアム',
-    'premium',
-    'ピッチサイド',
-    'pitchside',
-    'プレミアムシート',
-    'プレミアム席',
-    'スイート',
-    'suite',
-    'バックステージ',
-  ],
 
   timeouts: {
     pageLoad: 45000,

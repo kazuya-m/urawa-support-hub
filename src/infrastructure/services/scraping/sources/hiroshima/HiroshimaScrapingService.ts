@@ -1,4 +1,8 @@
 import { Ticket } from '@/domain/entities/Ticket.ts';
+import {
+  type HiroshimaSkippedMatch,
+  listUrawaMatches,
+} from '@/domain/parsers/hiroshimaSchedule.ts';
 import { ISiteScrapingService } from '@/infrastructure/services/scraping/shared/interfaces/index.ts';
 import type { IPage } from '@/infrastructure/clients/PlaywrightClient.ts';
 import { HIROSHIMA_SCRAPING_CONFIG } from '@/infrastructure/services/scraping/sources/hiroshima/HiroshimaConfig.ts';
@@ -22,7 +26,6 @@ export class HiroshimaScrapingService implements ISiteScrapingService {
   constructor(browserManager: BrowserManager) {
     this.dataExtractor = new HiroshimaDataExtractor(
       HIROSHIMA_SCRAPING_CONFIG.schedulePageConfig,
-      HIROSHIMA_SCRAPING_CONFIG.urawaKeywords,
     );
     this.dataParser = new HiroshimaDataParser();
     this.browserManager = browserManager;
@@ -52,14 +55,15 @@ export class HiroshimaScrapingService implements ISiteScrapingService {
       // ページコンテンツの読み込みを待つ
       await this.waitForContent(page);
 
-      // 浦和レッズ戦の情報を抽出（すべてアウェイチケット）
-      const rawTickets = await this.dataExtractor.extractTickets(page);
+      const rows = await this.dataExtractor.extractRows(page);
+      if (rows.length === 0) {
+        CloudLogger.warning('Hiroshima schedule has no match rows', this.extractionLogPayload());
+      }
 
-      // 共通のTicket形式に変換
-      const tickets = await this.dataParser.parseMultipleToTickets(rawTickets);
+      const { matches, skipped } = listUrawaMatches(rows);
+      skipped.forEach((match) => this.logSkippedMatch(match));
 
-      // 警告をクリア
-      this.dataExtractor.getAndClearWarnings();
+      const tickets = await this.dataParser.parseMultipleToTickets(matches);
 
       CloudLogger.info('Ticket collection completed', {
         category: LogCategory.TICKET_COLLECTION,
@@ -76,6 +80,28 @@ export class HiroshimaScrapingService implements ISiteScrapingService {
     } finally {
       await this.browserManager.close();
     }
+  }
+
+  private logSkippedMatch({ reason, matchDate }: HiroshimaSkippedMatch): void {
+    if (reason === 'kickoff_undecided') {
+      CloudLogger.info(
+        'Skipping Urawa match with undecided kickoff time',
+        this.extractionLogPayload({ matchDate }),
+      );
+      return;
+    }
+    CloudLogger.warning(
+      'Skipping Urawa match with missing information',
+      this.extractionLogPayload({ reason, matchDate }),
+    );
+  }
+
+  private extractionLogPayload(metadata: Record<string, unknown> = {}) {
+    return {
+      category: LogCategory.TICKET_COLLECTION,
+      context: { stage: 'data_extraction' },
+      metadata: { source: 'hiroshima', ...metadata },
+    };
   }
 
   private async configurePage(page: IPage): Promise<void> {

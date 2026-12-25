@@ -4,13 +4,10 @@
 export interface HiroshimaSchedulePageConfig {
   selectors: {
     ticketContainer: string[];
-    matchRow: string[];
-    matchDate: string[];
-    matchTime: string[];
+    matchInfo: string;
     opponent: string[];
-    venue: string[];
+    generalSale: string;
     ticketStatus: string[];
-    ticketLink: string[];
   };
 }
 
@@ -19,11 +16,7 @@ export interface HiroshimaSchedulePageConfig {
  */
 export interface HiroshimaScrapingConfig {
   baseUrl: string;
-  ticketPurchaseUrl: string;
-  defaultVenue: string;
   schedulePageConfig: HiroshimaSchedulePageConfig;
-  awayKeywords: string[];
-  urawaKeywords: string[];
   saleStatusKeywords: {
     soldOut: string[];
     ended: string[];
@@ -42,10 +35,6 @@ export interface HiroshimaScrapingConfig {
 
 export const HIROSHIMA_SCRAPING_CONFIG: HiroshimaScrapingConfig = {
   baseUrl: 'https://www.sanfrecce.co.jp/tickets/schedule',
-  ticketPurchaseUrl: 'https://ticket.sanfrecce.co.jp/',
-  // 日程表の各試合の行に会場の記載がないため、ホームスタジアムを会場とする（2026-11-10 確認）
-  // 会場が変わる場合はここを変更する
-  defaultVenue: 'エディオンピースウイング広島',
 
   schedulePageConfig: {
     selectors: {
@@ -54,29 +43,15 @@ export const HIROSHIMA_SCRAPING_CONFIG: HiroshimaScrapingConfig = {
         'tr.cmn--btr',
         'table tbody tr',
       ],
-      // 個別の試合行
-      matchRow: [
-        'tr.cmn--btr',
-        'tr',
-      ],
-      // 試合日（1番目のtdから日付部分を抽出：11.9）
-      matchDate: [
-        'td:first-child p span.font-weight-bold',
-        'td:first-child p',
-      ],
-      // キックオフ時間（1番目のtdから時間部分を抽出：13:00K.O.）
-      matchTime: [
-        'td:first-child p',
-      ],
+      // 試合日・キックオフ時刻（<br> 区切り）
+      matchInfo: 'td:first-child p',
       // 対戦相手（2番目のtdのimg alt属性）
       opponent: [
         'td:nth-child(2) img',
         'td:nth-child(2) .match--item--vsteam img',
       ],
-      // 会場（1番目のtdから会場部分を抽出）
-      venue: [
-        'td:first-child p',
-      ],
+      // 一般販売の販売日。4〜6 列目は会員向けの先行販売日
+      generalSale: 'td:nth-child(7)',
       // チケット販売状況（最後の td：販売開始前・WEBで購入・販売終了・全席種完売）
       // 販売日の列を rowspan で共有する後続行は td が 4 つしかなく、販売中は <a>WEBで購入</a> になる
       ticketStatus: [
@@ -85,26 +60,8 @@ export const HIROSHIMA_SCRAPING_CONFIG: HiroshimaScrapingConfig = {
         'td:nth-child(8)',
         'td:last-child',
       ],
-      // チケット詳細リンク（7番目のtd：☆☆☆）
-      ticketLink: [
-        'td:nth-child(7) a',
-      ],
     },
   },
-
-  // アウェイ戦識別キーワード
-  awayKeywords: ['アウェイ', 'away', 'ビジター', 'visitor'],
-
-  // 浦和レッズ識別キーワード
-  urawaKeywords: [
-    '浦和',
-    'urawa',
-    'reds',
-    '浦和レッズ',
-    'urawa reds',
-    '浦和レッドダイヤモンズ',
-    'urawa red diamonds',
-  ],
 
   // 販売状況キーワード（「チケット購入」列の表示。2026-11-10 にサイトで確認）
   saleStatusKeywords: {
