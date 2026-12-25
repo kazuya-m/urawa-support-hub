@@ -1,24 +1,33 @@
 import { assert, assertEquals, assertRejects } from 'std/assert/mod.ts';
 import {
+  collectFromSites,
   collectTickets,
   type CollectTicketsDeps,
   type TicketCollectionResult,
+  type TicketSite,
 } from '../collectTickets.ts';
 import { Ticket } from '@/domain/entities/Ticket.ts';
 import type { UpcomingNotification } from '@/domain/notification.ts';
 import type { EnqueueResult } from '@/infrastructure/clients/CloudTasksClient.ts';
 import { AppError, DatabaseError, ErrorCodes } from '@/shared/errors/index.ts';
-import type { SiteCollectionResult } from '@/infrastructure/services/scraping/TicketCollectionService.ts';
 
 type StubOptions = {
-  collected?: Ticket[] | Error;
-  sites?: SiteCollectionResult[];
+  collected?: Ticket[];
+  sites?: TicketSite[];
   existing?: Map<string, Ticket> | Error;
   upsertManyError?: Error;
   beforeSale?: Ticket[] | Error;
   scheduleResult?: (notification: UpcomingNotification) => Promise<EnqueueResult>;
   now?: Date;
 };
+
+function siteStub(serviceName: string, result: Ticket[] | Error): TicketSite {
+  return {
+    serviceName,
+    collectTickets: () =>
+      result instanceof Error ? Promise.reject(result) : Promise.resolve(result),
+  };
+}
 
 function createDeps(options: StubOptions = {}) {
   const calls = {
@@ -30,13 +39,7 @@ function createDeps(options: StubOptions = {}) {
   };
 
   const deps: CollectTicketsDeps = {
-    ticketCollectionService: {
-      collectAllTicketsBySite: () =>
-        options.collected instanceof Error ? Promise.reject(options.collected) : Promise.resolve(
-          options.sites ??
-            [{ serviceName: 'site', status: 'success', tickets: options.collected ?? [] }],
-        ),
-    },
+    sites: options.sites ?? [siteStub('site', options.collected ?? [])],
     ticketRepository: {
       findByIds: (ids) => {
         calls.findByIds.push(ids);
@@ -284,10 +287,13 @@ Deno.test('collectTickets', async (t) => {
     const soon = beforeSaleTicket('soon', new Date('2025-03-02T10:00:00+09:00'));
     let scheduledBeforeCollection = 0;
     const { deps, calls } = createDeps({ beforeSale: [soon] });
-    deps.ticketCollectionService.collectAllTicketsBySite = () => {
-      scheduledBeforeCollection = calls.schedule.length;
-      return Promise.resolve([]);
-    };
+    deps.sites = [{
+      serviceName: 'site',
+      collectTickets: () => {
+        scheduledBeforeCollection = calls.schedule.length;
+        return Promise.resolve([]);
+      },
+    }];
 
     await collectTickets(deps);
 
@@ -303,10 +309,13 @@ Deno.test('collectTickets', async (t) => {
       return reads === 1 ? Promise.reject(new Error('db blip')) : Promise.resolve([soon]);
     };
     let collections = 0;
-    deps.ticketCollectionService.collectAllTicketsBySite = () => {
-      collections++;
-      return Promise.resolve([]);
-    };
+    deps.sites = [{
+      serviceName: 'site',
+      collectTickets: () => {
+        collections++;
+        return Promise.resolve([]);
+      },
+    }];
 
     const result = await collectTickets(deps);
 
@@ -319,13 +328,13 @@ Deno.test('collectTickets', async (t) => {
   await t.step('スクレイピングが失敗しても登録してから AppError を投げる', async () => {
     const soon = beforeSaleTicket('soon', new Date('2025-03-02T10:00:00+09:00'));
     const { deps, calls } = createDeps({
-      collected: new Error('scraping failed'),
+      sites: [siteStub('site', new Error('scraping failed'))],
       beforeSale: [soon],
     });
 
     const error = await assertRejects(() => collectTickets(deps), AppError);
 
-    assertEquals(error.code, ErrorCodes.USECASE_EXECUTION_FAILED);
+    assertEquals(error.code, ErrorCodes.SCRAPING_SERVICE_ERROR);
     assertEquals(calls.schedule.length, 6);
   });
 
@@ -375,16 +384,6 @@ Deno.test('collectTickets', async (t) => {
     assertEquals(calls.upsertMany.length, 1);
     assertEquals(calls.upsert.map((t) => t.id), ['test-ticket-fallback']);
   });
-
-  await t.step('should handle collection service errors gracefully', async () => {
-    const { deps } = createDeps({ collected: new Error('Mock collection error') });
-
-    await assertRejects(
-      () => collectTickets(deps),
-      Error,
-      'Mock collection error',
-    );
-  });
 });
 
 Deno.test('collectTickets - エラーの包み直し', async (t) => {
@@ -427,7 +426,10 @@ Deno.test('collectTickets - エラーの包み直し', async (t) => {
   });
 
   await t.step('その他のエラーは USECASE_EXECUTION_FAILED で包み直す', async () => {
-    const { deps } = createDeps({ collected: new Error('Mock collection error') });
+    const { deps } = createDeps({
+      collected: [ticket],
+      existing: new Error('Mock collection error'),
+    });
 
     const error = await assertRejects(() => collectTickets(deps), AppError);
 
@@ -702,8 +704,8 @@ Deno.test('collectTickets - サイトごとの結果', async (t) => {
     async () => {
       const { deps } = createDeps({
         sites: [
-          { serviceName: 'J-League', status: 'success', tickets: [ticket] },
-          { serviceName: 'Hiroshima', status: 'success', tickets: [] },
+          siteStub('J-League', [ticket]),
+          siteStub('Hiroshima', []),
         ],
       });
 
@@ -731,8 +733,8 @@ Deno.test('collectTickets - サイトごとの結果', async (t) => {
       const soon = beforeSaleTicket('soon', new Date('2025-03-02T10:00:00+09:00'));
       const { deps, calls } = createDeps({
         sites: [
-          { serviceName: 'J-League', status: 'success', tickets: [ticket] },
-          { serviceName: 'Hiroshima', status: 'failed', tickets: [], error: 'Timeout 10000ms' },
+          siteStub('J-League', [ticket]),
+          siteStub('Hiroshima', new Error('Timeout 10000ms')),
         ],
         beforeSale: [soon],
       });
@@ -753,10 +755,11 @@ Deno.test('collectTickets - サイトごとの結果', async (t) => {
       );
       const errorLogs = logs.filter((log) => log.severity === 'ERROR');
       assertEquals(errorLogs.map((log) => log.message), [
+        'Scraping service failed',
         'Ticket collection failed for some sources',
       ]);
       assertEquals(
-        (errorLogs[0].jsonPayload as { metadata: unknown }).metadata,
+        (errorLogs[1].jsonPayload as { metadata: unknown }).metadata,
         { failedSources: ['Hiroshima'] },
       );
     },
@@ -765,7 +768,7 @@ Deno.test('collectTickets - サイトごとの結果', async (t) => {
   await t.step('サイトの失敗と通知の登録の失敗が重なったら、両方をエラーに含める', async () => {
     const soon = beforeSaleTicket('soon', new Date('2025-03-02T10:00:00+09:00'));
     const { deps } = createDeps({
-      sites: [{ serviceName: 'Hiroshima', status: 'failed', tickets: [], error: 'down' }],
+      sites: [siteStub('Hiroshima', new Error('down'))],
       beforeSale: [soon],
       scheduleResult: () => Promise.reject(new Error('Cloud Tasks down')),
     });
@@ -781,5 +784,33 @@ Deno.test('collectTickets - サイトごとの結果', async (t) => {
       '[TicketCollectionUseCase] Scraping failed for sources: Hiroshima; ' +
         '[TicketCollectionUseCase] Notification scheduling failed: 3 notifications',
     );
+  });
+});
+
+Deno.test('collectFromSites', async (t) => {
+  const ticketA = beforeSaleTicket('a', new Date('2025-03-02T10:00:00+09:00'));
+  const ticketB = beforeSaleTicket('b', new Date('2025-03-02T10:00:00+09:00'));
+
+  await t.step('サイトがなければ空配列を返す', async () => {
+    assertEquals(await collectFromSites([]), []);
+  });
+
+  await t.step('1 サイトが失敗しても、サイトの順に成否とチケットを返す', async () => {
+    const results = await collectFromSites([
+      siteStub('site-a', [ticketA]),
+      siteStub('failing-site', new Error('Timeout 10000ms exceeded')),
+      siteStub('site-b', [ticketB]),
+    ]);
+
+    assertEquals(results, [
+      { serviceName: 'site-a', status: 'success', tickets: [ticketA] },
+      {
+        serviceName: 'failing-site',
+        status: 'failed',
+        tickets: [],
+        error: 'Timeout 10000ms exceeded',
+      },
+      { serviceName: 'site-b', status: 'success', tickets: [ticketB] },
+    ]);
   });
 });

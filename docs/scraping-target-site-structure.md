@@ -1,13 +1,13 @@
 # スクレイピング対象サイト構造
 
-セレクタの正本はコード（`JLeagueConfig.ts`・`HiroshimaConfig.ts`）です。サイトの構造が変わったときは、コードとこのドキュメントを合わせて更新します。
+セレクタの正本は `src/infra/scrapers/`（`scrapeJLeague.ts`・`scrapeHiroshima.ts`）、取り出した文字列の解釈の正本は `src/domain/parsers/`（`jleagueDetailPage.ts`・`hiroshimaSchedule.ts`）です。サイトの構造が変わったときは、コードとこのドキュメント、`tests/fixtures/` を合わせて更新します。
 
 ## Jリーグチケット
 
 ### 1. AWAYタブの構造
 
 `https://www.jleague-ticket.jp/club/ur/`ページに存在するAWAYタブの要素です。
-これをクリックして、アウェイゲームの情報を表示します。
+アウェイの試合は初めから HTML に含まれ、非表示になっているだけなので、クリックせずに読み取ります。
 
 ```html
 <ul class="ticket-tab js-ticket-tab">
@@ -61,7 +61,7 @@
 
 ### 3. 個別試合のチケット一覧ページ
 
-試合情報と、席種ごとの発売スケジュールを取得します。セレクタは `src/infrastructure/services/scraping/sources/jleague/JLeagueConfig.ts` の `detailPage.selectors` で管理しています。
+試合情報と、席種ごとの発売スケジュールを取得します。席種ごとのブロックは折りたたまれていて、初めは非表示です。
 
 | 取得する情報       | セレクタ                                      |
 | ------------------ | --------------------------------------------- |
@@ -75,7 +75,9 @@
 
 **抽出ルール**:
 
-- 席種名にアウェイキーワード（`アウェイ`・`ビジター`・`ミックス` とその英字表記）を含む `.list-wrap` だけを対象にする
+- 席種名にアウェイのキーワードを含む `.list-wrap` だけを対象にする
+- キーワードは、全角・半角と大文字・小文字を区別せずに比べる
+- VIP 席・駐車券・車いす席などだけのページは、期待どおりの除外として INFO を出す。アウェイ席が見つからない理由がほかにないページは WARNING を出す
 - 販売区分（`.title`）が一般販売の `.date` を発売日時とする（先行販売は除外）。一般販売の表記はクラブによって違うので、`src/domain/parsers/generalSaleTitle.ts` で判定する
 - 発売日時の形式（`JLeagueDataParser.ts` が解釈する）
   - 発売前: `08/15(金)10:00〜`
@@ -84,4 +86,4 @@
 
 ## サンフレッチェ広島公式サイト
 
-`https://www.sanfrecce.co.jp/tickets/schedule` の試合スケジュール表（`tr.cmn--btr` の行）から、浦和レッズ戦の行を取得します。列ごとのセレクタは `src/infrastructure/services/scraping/sources/hiroshima/HiroshimaConfig.ts` の `schedulePageConfig.selectors` で管理しています。
+`https://www.sanfrecce.co.jp/tickets/schedule` の試合スケジュール表（`tr.cmn--btr` の行）から、浦和レッズ戦の行を取得します。販売日の列は、複数の試合が rowspan で共有することがあります。

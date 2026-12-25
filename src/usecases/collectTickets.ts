@@ -1,9 +1,5 @@
 import { Ticket } from '@/domain/entities/Ticket.ts';
 import { listUpcomingNotifications } from '@/domain/notification.ts';
-import type {
-  SiteCollectionResult,
-  TicketCollectionService,
-} from '@/infrastructure/services/scraping/TicketCollectionService.ts';
 import type { TicketRepository } from '@/infrastructure/repositories/TicketRepository.ts';
 import type { NotificationSchedulerService } from '@/infrastructure/services/notification/NotificationSchedulerService.ts';
 import { CloudLogger } from '@/shared/logging/CloudLogger.ts';
@@ -49,8 +45,17 @@ export interface NotificationSchedulingSummary {
   notScheduled: number;
 }
 
+export interface TicketSite {
+  serviceName: string;
+  collectTickets: () => Promise<Ticket[]>;
+}
+
+export type SiteCollectionResult =
+  | { serviceName: string; status: 'success'; tickets: Ticket[] }
+  | { serviceName: string; status: 'failed'; tickets: []; error: string };
+
 export interface CollectTicketsDeps {
-  ticketCollectionService: Pick<TicketCollectionService, 'collectAllTicketsBySite'>;
+  sites: TicketSite[];
   ticketRepository: Pick<
     TicketRepository,
     'findByIds' | 'upsertMany' | 'upsert' | 'findByStatusIn'
@@ -92,7 +97,7 @@ export async function collectTickets(
   } | null = null;
   let collectionError: unknown = null;
   try {
-    const siteResults = await deps.ticketCollectionService.collectAllTicketsBySite();
+    const siteResults = await collectFromSites(deps.sites);
     const tickets = siteResults.flatMap((result) => result.tickets);
     const upsertResults = await upsertCollectedTickets(deps, tickets);
     collected = { tickets, upsertResults, sourceResults: siteResults.map(toSourceResult) };
@@ -200,6 +205,22 @@ export async function collectTickets(
     sourceResults,
     scheduledNotifications,
   };
+}
+
+export function collectFromSites(sites: TicketSite[]): Promise<SiteCollectionResult[]> {
+  return Promise.all(sites.map(async ({ serviceName, collectTickets }) => {
+    try {
+      return { serviceName, status: 'success', tickets: await collectTickets() };
+    } catch (error) {
+      CloudLogger.error('Scraping service failed', {
+        category: LogCategory.TICKET_COLLECTION,
+        context: { stage: 'individual_service_scraping' },
+        metadata: { serviceName },
+        error: toErrorInfo(error, ErrorCodes.SCRAPING_SERVICE_ERROR, true),
+      });
+      return { serviceName, status: 'failed', tickets: [], error: getErrorMessage(error) };
+    }
+  }));
 }
 
 function toSourceResult(result: SiteCollectionResult): SourceResult {

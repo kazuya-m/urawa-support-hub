@@ -1,8 +1,9 @@
-import { TicketCollectionService } from '@/infrastructure/services/scraping/TicketCollectionService.ts';
-import { JLeagueScrapingService } from '@/infrastructure/services/scraping/sources/jleague/JLeagueScrapingService.ts';
-import { HiroshimaScrapingService } from '@/infrastructure/services/scraping/sources/hiroshima/HiroshimaScrapingService.ts';
-import { PlaywrightClient } from '@/infrastructure/clients/PlaywrightClient.ts';
-import { BrowserManager } from '@/infrastructure/services/scraping/shared/BrowserManager.ts';
+import { scrapeHiroshima } from '@/infra/scrapers/scrapeHiroshima.ts';
+import { scrapeJLeague } from '@/infra/scrapers/scrapeJLeague.ts';
+import { HiroshimaDataParser } from '@/infrastructure/services/scraping/sources/hiroshima/parser/HiroshimaDataParser.ts';
+import { JLeagueDataParser } from '@/infrastructure/services/scraping/sources/jleague/parser/JLeagueDataParser.ts';
+import { collectHiroshimaTickets, collectJLeagueTickets } from '@/usecases/collectSiteTickets.ts';
+import { collectFromSites, type TicketSite } from '@/usecases/collectTickets.ts';
 import type { Ticket } from '@/domain/entities/Ticket.ts';
 import { formatJST } from '@/shared/utils/datetime.ts';
 
@@ -43,15 +44,27 @@ async function main(): Promise<number> {
   }
   console.log('実サイトにアクセスします。頻繁な実行は避けてください');
 
-  // スクレイピングサービス間でブラウザを共有すると並行実行で競合するため、サイトごとに分ける
-  const collectionService = new TicketCollectionService([
-    new JLeagueScrapingService(new BrowserManager(new PlaywrightClient())),
-    new HiroshimaScrapingService(new BrowserManager(new PlaywrightClient())),
-  ]);
+  const sites: TicketSite[] = [
+    {
+      serviceName: 'J-League',
+      collectTickets: () =>
+        collectJLeagueTickets({
+          scrape: scrapeJLeague,
+          parser: new JLeagueDataParser(),
+          now: () => new Date(),
+        }),
+    },
+    {
+      serviceName: 'Hiroshima',
+      collectTickets: () =>
+        collectHiroshimaTickets({ scrape: scrapeHiroshima, parser: new HiroshimaDataParser() }),
+    },
+  ];
 
   try {
     const startTime = Date.now();
-    const tickets = await collectionService.collectAllTickets();
+    const results = await collectFromSites(sites);
+    const tickets = results.flatMap((result) => result.tickets);
     console.log(`\n取得: ${tickets.length} 件（${Date.now() - startTime}ms）`);
     tickets.forEach(printTicket);
 
@@ -72,7 +85,7 @@ async function main(): Promise<number> {
       ),
     );
     console.log(`\nJSON: ${outputPath}`);
-    return 0;
+    return results.every((result) => result.status === 'success') ? 0 : 1;
   } catch (error) {
     console.error('\nスクレイピングに失敗しました');
     console.error(error);
