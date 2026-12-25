@@ -1,4 +1,5 @@
 import { Ticket } from '@/domain/entities/Ticket.ts';
+import { isGeneralSaleTitle } from '@/domain/parsers/generalSaleTitle.ts';
 import { ISiteScrapingService } from '@/infrastructure/services/scraping/shared/interfaces/index.ts';
 import { JLeagueRawTicketData } from './types/JLeagueTypes.ts';
 import type { IPage } from '@/infrastructure/clients/PlaywrightClient.ts';
@@ -305,7 +306,7 @@ export class JLeagueScrapingService implements ISiteScrapingService {
               const title = titleElement ? await titleElement.textContent() : '';
 
               // 一般発売のみを対象（先行販売は除外）
-              if (title?.includes('一般発売') || title?.includes('一般販売')) {
+              if (title && isGeneralSaleTitle(title)) {
                 const dateElement = await item.$(
                   J_LEAGUE_SCRAPING_CONFIG.detailPage.selectors.scheduleItemDate,
                 );
